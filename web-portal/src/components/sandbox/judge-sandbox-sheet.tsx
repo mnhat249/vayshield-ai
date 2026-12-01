@@ -228,7 +228,7 @@ export function JudgeSandboxSheet({ onLoadSampleImage }: JudgeSandboxSheetProps)
           {/* BƯỚC 3 */}
           <div className="space-y-2.5 rounded-xl border border-slate-200 p-3.5">
             <p className="text-sm font-bold text-slate-950">
-              Bước 3 — Kiểm thử Người thân &amp; Cấp cứu
+              Bước 3 — Kiểm thử Gia đình, B2B &amp; Xem Song Song
             </p>
             <div className="grid grid-cols-2 gap-2">
               <Link
@@ -241,6 +241,24 @@ export function JudgeSandboxSheet({ onLoadSampleImage }: JudgeSandboxSheetProps)
                 <ExternalLink className="size-3.5" aria-hidden="true" />
               </Link>
               <Link
+                href="/workspace"
+                target="_blank"
+                onClick={() => markSandboxStep("step3")}
+                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 px-3 text-sm font-bold text-white hover:bg-slate-800"
+              >
+                B2B /workspace
+                <ExternalLink className="size-3.5" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/developers"
+                target="_blank"
+                onClick={() => markSandboxStep("step3")}
+                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-sm font-bold text-slate-900 hover:bg-slate-100"
+              >
+                API /developers
+                <ExternalLink className="size-3.5" aria-hidden="true" />
+              </Link>
+              <Link
                 href="/triage"
                 onClick={() => {
                   markSandboxStep("step3");
@@ -248,10 +266,20 @@ export function JudgeSandboxSheet({ onLoadSampleImage }: JudgeSandboxSheetProps)
                 }}
                 className="inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-3 text-sm font-bold text-red-900 hover:bg-red-100"
               >
-                Trang /triage
+                Cấp cứu /triage
                 <ExternalLink className="size-3.5" aria-hidden="true" />
               </Link>
             </div>
+            <Link
+              href="/sandbox-split"
+              onClick={() => {
+                markSandboxStep("step3");
+                setSandboxDrawerOpen(false);
+              }}
+              className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-3 text-sm font-bold text-white hover:bg-amber-700"
+            >
+              Mở chế độ xem song song 3 màn hình (/sandbox-split)
+            </Link>
           </div>
 
           <Separator />

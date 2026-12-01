@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -303,8 +304,8 @@ function BorrowerHomeContent() {
           />
         )}
 
-        {/* Chân trang gọn gàng — minh bạch quyền riêng tư */}
-        <footer className="pt-4 text-center text-xs text-slate-500 space-y-1">
+        {/* Chân trang gọn gàng — minh bạch quyền riêng tư & lối vào phụ B2B */}
+        <footer className="pt-4 text-center text-xs text-slate-500 space-y-2">
           <div className="flex flex-wrap items-center justify-center gap-2">
             <Badge variant="outline" className="border-slate-300 text-slate-700 font-medium">
               Không lưu OTP
@@ -316,6 +317,16 @@ function BorrowerHomeContent() {
               Luật 91/2025
             </Badge>
           </div>
+          <p className="text-slate-500">
+            Dành cho Tổ chức Tài chính &amp; Giám khảo:{" "}
+            <Link href="/workspace" className="font-semibold text-slate-700 underline-offset-2 hover:underline">
+              Fraud Ops (/workspace)
+            </Link>{" "}
+            ·{" "}
+            <Link href="/developers" className="font-semibold text-slate-700 underline-offset-2 hover:underline">
+              Tài liệu API (/developers)
+            </Link>
+          </p>
         </footer>
       </main>
 
