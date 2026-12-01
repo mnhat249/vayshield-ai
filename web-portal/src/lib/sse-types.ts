@@ -53,6 +53,36 @@ export type SimulateEventResponse = Schema["SimulateEventResponse"];
 export type WsTicketResponse = Schema["WsTicketResponse"];
 export type ErrorCode = Schema["ErrorCode"];
 
+// --- B2B & Fraud Ops schemas (contracts/openapi.yaml) -----------------------
+export type SeverityLevel = Schema["SeverityLevel"];
+export type ScamTrap = Schema["ScamTrap"];
+export type SimoDossierStatus = Schema["SimoDossierStatus"];
+export type EvidenceChannel = Schema["EvidenceChannel"];
+export type MuleNode = Schema["MuleNode"];
+export type MuleLink = Schema["MuleLink"];
+export type MuleCluster = Schema["MuleCluster"];
+export type MuleClusterPage = Schema["MuleClusterPage"];
+export type DossierEvidence = Schema["DossierEvidence"];
+export type SimoDossier = Schema["SimoDossier"];
+export type OpsStreamTicketResponse = Schema["OpsStreamTicketResponse"];
+export type OpsTokenRequest = Schema["OpsTokenRequest"];
+export type OpsTokenResponse = Schema["OpsTokenResponse"];
+export type LoanProductType = Schema["LoanProductType"];
+export type DisbursementShieldRequest = Schema["DisbursementShieldRequest"];
+export type DisbursementShieldResponse = Schema["DisbursementShieldResponse"];
+
+export interface OpsThreatSignalEvent {
+  signal_id: string;
+  kind: "MULE_REPORTED" | "QUORUM_REACHED" | "CLUSTER_ESCALATED" | "B2B_SHIELD_ARMED";
+  cluster_id: string | null;
+  mule_node_id: string | null;
+  bank_bin: string | null;
+  masked_account_display: string | null;
+  severity_level: SeverityLevel;
+  occurred_at: string;
+  summary_vi: string;
+}
+
 // --- SSE contract: contracts/sse-events.schema.json -------------------------
 
 export type FallbackMode = "MANUAL_3_FIELD_FORM" | "RETAKE_PHOTO" | "VOICE_TERMS";
