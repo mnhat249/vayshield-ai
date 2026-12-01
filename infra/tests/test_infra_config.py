@@ -74,6 +74,18 @@ def test_ec_ops04_dockerfile_linux_amd64_va_khong_root() -> None:
         assert _load(path)["services"]["vayshield-backend"]["platform"] == "linux/amd64"
 
 
+def test_ec_ops04_web_dockerfile_va_compose_root() -> None:
+    text = (ROOT / "web-portal/Dockerfile").read_text(encoding="utf-8")
+    froms = re.findall(r"^FROM (.+)$", text, flags=re.M)
+    assert froms and all("--platform=linux/amd64" in f for f in froms)
+    assert re.search(r"^USER nextjs$", text, flags=re.M)  # không chạy root
+    assert "chmod -R a-w,a+rX /app" in text
+    root_svcs = _load(ROOT / "docker-compose.yml")["services"]
+    assert "vayshield-web" in root_svcs
+    assert root_svcs["vayshield-web"]["platform"] == "linux/amd64"
+    assert "3000:3000" in root_svcs["vayshield-web"]["ports"]
+
+
 def test_ec_ops03_gitattributes_ep_lf_va_dockerfile_sed() -> None:
     attrs = (ROOT / ".gitattributes").read_text(encoding="utf-8")
     assert "* text=auto eol=lf" in attrs

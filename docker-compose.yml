@@ -1,5 +1,5 @@
 # VayShield AI — compose MỘT LỆNH cho Giám khảo kỹ thuật chạy mã nguồn .zip (File 6 §1.2 mục 7):
-#     docker compose up --build        →   curl -s localhost:8000/healthz
+#     docker compose up --build        →   Web Portal: http://localhost:3000  |  API: http://localhost:8000/healthz
 # Build image linux/amd64 từ backend/Dockerfile (EC-OPS04). Mật khẩu dưới đây chỉ là mặc định
 # DEMO LOCAL (giả); môi trường thật dùng infra/docker-compose.prod.yml + secret thật qua env.
 # Dev hot-reload: infra/docker-compose.dev.yml.
@@ -118,6 +118,25 @@ services:
         condition: service_completed_successfully
       redis-hub:
         condition: service_healthy
+    restart: unless-stopped
+    logging: *logging
+
+  vayshield-web:
+    build:
+      context: ./web-portal
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+    platform: linux/amd64
+    image: vayshield-web:local
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+    ports:
+      - "3000:3000"
+    depends_on:
+      vayshield-backend:
+        condition: service_started
     restart: unless-stopped
     logging: *logging
 
