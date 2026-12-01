@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -102,17 +103,57 @@ class OntologyResult:
     countdown_s: int = 0
     lock_extension_s: int = 0
     used_llm: bool = False
+    signal_attribution_vi: tuple[str, ...] = ()
 
 
 def _axis(axis: OntologyAxis, confidence: float) -> DetectedAxis:
     return DetectedAxis(axis=axis, name=ONTOLOGY_AXIS_NAMES[axis], confidence=round(confidence, 2))
 
 
-def _c7_confidence(text_evasive: bool, hesitated: bool, reopen_ok: bool, first_hour: bool) -> float:
-    base = 0.6 + (0.1 if text_evasive else 0.0) + (0.1 if hesitated else 0.0)
-    if reopen_ok and first_hour:
-        base += 0.1
-    return min(base, 0.9)
+# D4: Hợp nhất xác suất Log-Odds đa tín hiệu tất định (<1ms, giải thích được theo BioCatch/FCA).
+_DECAY_TAU_S = 2700.0  # 45 phút cửa sổ vàng sau giải ngân: w(t) = exp(-t / 2700)
+
+
+def compute_c7_coercion_score(
+    *,
+    is_voip: bool,
+    text_evasive: bool,
+    hesitation_ms: int,
+    reopen_count: int,
+    seconds_since_disbursement: int | None,
+    screen_share_detected: bool,
+) -> tuple[float, tuple[str, ...]]:
+    """Tính xác suất hậu nghiệm ``P(coerced | signals)`` qua mô hình Log-Odds đơn điệu + diễn giải."""
+    logit = 0.35
+    reasons: list[str] = []
+    if is_voip:
+        logit += 0.25
+        reasons.append("đang trong cuộc gọi VoIP/Zalo")
+    else:
+        reasons.append("đang trong cuộc gọi điện thoại")
+    if text_evasive:
+        logit += 0.45
+        reasons.append("trả lời ngắn/né tránh")
+    if hesitation_ms >= SILENCE_THRESHOLD_MS:
+        logit += 0.85
+        reasons.append(f"ngập ngừng lâu ({hesitation_ms / 1000:.1f} giây)")
+    elif hesitation_ms > HESITATION_THRESHOLD_MS:
+        logit += 0.55
+        reasons.append(f"ngập ngừng ({hesitation_ms / 1000:.1f} giây)")
+    if reopen_count >= REOPEN_THRESHOLD:
+        logit += 0.70 if reopen_count >= 4 else 0.45
+        reasons.append(f"mở lại app ngân hàng {reopen_count} lần")
+    if seconds_since_disbursement is not None and seconds_since_disbursement >= 0:
+        decay = math.exp(-seconds_since_disbursement / _DECAY_TAU_S)
+        logit += 0.70 * decay
+        if seconds_since_disbursement <= FIRST_HOUR_S:
+            mins = max(1, round(seconds_since_disbursement / 60))
+            reasons.append(f"chỉ {mins} phút sau khi nhận tiền vay")
+    if screen_share_detected:
+        logit += 1.60
+        reasons.append("đang bật chia sẻ màn hình")
+    prob = 1.0 / (1.0 + math.exp(-logit))
+    return round(min(0.96, max(0.58, prob)), 2), tuple(reasons)
 
 
 def classify_response(
@@ -164,22 +205,36 @@ def classify_response(
     generic_choice = choice_id == CHOICE_PERSONAL
     evasive = is_evasive(norm) or generic_choice
     no_input = not norm and choice_id is None
+    signal_attribution: tuple[str, ...] = ()
     if (
         in_call
         and not (axes.keys() - {OntologyAxis.C7})
         and (evasive or hesitated or silent or no_input)
-    ):
-        secs = sensors.seconds_since_disbursement
-        first_hour = secs is not None and secs <= FIRST_HOUR_S
-        reopen_ok = sensors.bank_app_reopen_count >= REOPEN_THRESHOLD
-        axes[OntologyAxis.C7] = _c7_confidence(evasive, hesitated or silent, reopen_ok, first_hour)
-    elif in_call and hesitated and axes:
-        axes[OntologyAxis.C7] = _c7_confidence(evasive, True, False, False)
+    ) or (in_call and hesitated and axes):
+        c7_prob, signal_attribution = compute_c7_coercion_score(
+            is_voip=is_voip,
+            text_evasive=evasive,
+            hesitation_ms=hesitation,
+            reopen_count=sensors.bank_app_reopen_count,
+            seconds_since_disbursement=sensors.seconds_since_disbursement,
+            screen_share_detected=sensors.screen_share_detected,
+        )
+        axes[OntologyAxis.C7] = c7_prob
 
     # G15 / EC-S11 / S2-EC24: phát hiện chia sẻ màn hình (MediaProjection) khi mở app ngân hàng
     # sau giải ngân -> kẻ gian đang theo dõi màn hình để chỉ đạo nạn nhân bấm vượt rào (C7).
     if sensors.screen_share_detected:
-        axes[OntologyAxis.C7] = max(axes.get(OntologyAxis.C7, 0.0), 0.9)
+        c7_screen, screen_reasons = compute_c7_coercion_score(
+            is_voip=is_voip,
+            text_evasive=evasive,
+            hesitation_ms=hesitation,
+            reopen_count=sensors.bank_app_reopen_count,
+            seconds_since_disbursement=sensors.seconds_since_disbursement,
+            screen_share_detected=True,
+        )
+        axes[OntologyAxis.C7] = max(axes.get(OntologyAxis.C7, 0.0), max(0.9, c7_screen))
+        if not signal_attribution:
+            signal_attribution = screen_reasons
 
     red_axes = [a for a in axes if a != OntologyAxis.C7]
     if red_axes:
@@ -214,6 +269,8 @@ def classify_response(
         else:
             primary = OntologyAxis.C7
         message, tts = _AXIS_MESSAGES[primary]
+        if primary is OntologyAxis.C7 and signal_attribution:
+            message = f"{message} (Tín hiệu hành vi: {', '.join(signal_attribution)})."
         if sensors.screen_share_detected:
             message = f"{SCREEN_SHARE_HINT_VI} {message}"
             tts = f"{SCREEN_SHARE_HINT_VI} {tts}"
@@ -232,4 +289,5 @@ def classify_response(
         countdown_s=CALM_COUNTDOWN_S if action != OntologyAction.PASS else 0,
         lock_extension_s=C7_LOCK_EXTENSION_S if OntologyAxis.C7 in axes else 0,
         used_llm=used_llm,
+        signal_attribution_vi=signal_attribution,
     )
