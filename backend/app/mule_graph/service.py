@@ -230,10 +230,12 @@ class MuleGraphService:
         cluster_id: UUID | None = None
         cluster_info: tuple[int, SeverityLevel | None, bool] = (0, None, False)
         if in_range:
-            cluster, escalated = await self._ensure_cluster(group, edges, now, scam_trap, lender_id)
+            cluster, escalated, recent_devices = await self._ensure_cluster(
+                group, edges, now, scam_trap, lender_id
+            )
             cluster_id = cluster.id
             cluster_info = (
-                len({e.reporter_device_id for e in edges}),
+                recent_devices,
                 cluster.severity_level,
                 escalated,
             )
@@ -272,8 +274,8 @@ class MuleGraphService:
         now: datetime,
         scam_trap: ScamTrap,
         lender_id: UUID | None,
-    ) -> tuple[ClusterRecord, bool]:
-        """Trả (cụm, vừa leo lên CRITICAL_WAVE ở lần gọi này)."""
+    ) -> tuple[ClusterRecord, bool, int]:
+        """Trả (cụm, vừa leo lên CRITICAL_WAVE ở lần gọi này, số thiết bị trong cửa sổ 6 giờ)."""
         existing_id = next((n.cluster_id for n in group if n.cluster_id is not None), None)
         cluster = await self._repo.get_cluster(existing_id) if existing_id else None
         if cluster is None:
@@ -306,7 +308,11 @@ class MuleGraphService:
             if usable:
                 cluster.centroid_embedding = robust_centroid(usable)
         await self._repo.save_cluster(cluster)
-        return cluster, (cluster.severity_level is SeverityLevel.CRITICAL_WAVE and not was_critical)
+        return (
+            cluster,
+            (cluster.severity_level is SeverityLevel.CRITICAL_WAVE and not was_critical),
+            len(recent),
+        )
 
     @staticmethod
     async def _emit_signals(

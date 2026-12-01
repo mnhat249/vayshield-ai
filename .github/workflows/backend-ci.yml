@@ -3,9 +3,9 @@ name: backend-ci
 on:
   push:
     branches: [main]
-    paths: ["backend/**", "contracts/**", "infra/**", "loadtest/**", "docker-compose.yml", ".github/workflows/backend-ci.yml"]
+    paths: ["backend/**", "contracts/**", "infra/**", "loadtest/**", "benchmark-dataset/**", "docker-compose.yml", ".github/workflows/backend-ci.yml"]
   pull_request:
-    paths: ["backend/**", "contracts/**", "infra/**", "loadtest/**", "docker-compose.yml", ".github/workflows/backend-ci.yml"]
+    paths: ["backend/**", "contracts/**", "infra/**", "loadtest/**", "benchmark-dataset/**", "docker-compose.yml", ".github/workflows/backend-ci.yml"]
 
 permissions:
   contents: read
@@ -115,3 +115,18 @@ jobs:
       - name: Infra tests (cấu hình hạ tầng T18, không cần mạng/Docker)
         working-directory: .
         run: uv run --project backend pytest -c backend/pyproject.toml infra/tests -q -p no:cacheprovider
+
+      - name: Ruff lint & format (infra)
+        run: |
+          uv run ruff check ../infra
+          uv run ruff format --check ../infra
+
+      - name: Ruff lint & format (benchmark-dataset/runner)
+        working-directory: benchmark-dataset/runner
+        run: |
+          uv run --project ../../backend ruff check .
+          uv run --project ../../backend ruff format --check .
+
+      - name: Benchmark runner tests (T17, offline)
+        working-directory: .
+        run: uv run --project backend pytest benchmark-dataset/runner -q -p no:cacheprovider

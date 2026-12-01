@@ -86,6 +86,28 @@ async def test_ec_db02_cluster_critical_wave_publishes_escalation(
     assert [s.kind for s in got].count("CLUSTER_ESCALATED") == 1  # đã CRITICAL: không lặp
 
 
+async def test_ec_db02_cluster_summary_vi_counts_only_6h_window_devices(
+    repo: InMemoryRepository,
+    indexer: BlindIndexer,
+    cipher: EnvelopeCipher,
+    fake_clock: FakeClock,
+) -> None:
+    """Review T21 minor: summary_vi phải đếm đúng số thiết bị trong cửa sổ 6 giờ (bỏ ca cũ > 6h)."""
+    got: list[OpsThreatSignal] = []
+
+    async def sink(signal: OpsThreatSignal) -> None:
+        got.append(signal)
+
+    svc = _service(repo, indexer, cipher, sink)
+    await _report(svc, fake_clock, "9638880001")  # T=0h (sẽ rơi ngoài cửa sổ 6h)
+    fake_clock.advance(7 * 3600)  # +7 giờ
+    await _report(svc, fake_clock, "9638880002")  # mới 1 thiết bị trong 6h -> WATCH
+    assert [s.kind for s in got] == []
+    await _report(svc, fake_clock, "9638880003")  # 2 thiết bị trong 6h -> leo CRITICAL_WAVE
+    esc = next(s for s in got if s.kind == "CLUSTER_ESCALATED")
+    assert "(2 thiết bị trong cửa sổ 6 giờ)" in esc.summary_vi
+
+
 async def test_ec_db07_publish_failure_does_not_break_report(
     repo: InMemoryRepository,
     indexer: BlindIndexer,

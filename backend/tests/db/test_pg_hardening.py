@@ -278,3 +278,71 @@ async def test_fk_delete_rules_in_catalog(pg_admin: AsyncEngine) -> None:
             )
         ).all()
     assert len(rows) == 3 and {r[1] for r in rows} == {"n"}  # n = SET NULL
+
+
+async def test_ec_db21_erase_device_with_family_links_rls_pg(
+    pg: AsyncEngine, pg_admin: AsyncEngine
+) -> None:
+    """Review T20 minor (EC-DB21): xóa thiết bị có family_guardian_links (FORCE RLS) + mule edge."""
+    from app.security.erasure import erase_device_and_commit
+
+    dev_a, dev_b, mule = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    async with pg_admin.begin() as c:
+        for d in (dev_a, dev_b):
+            await c.execute(
+                text("INSERT INTO anonymous_devices (id, platform_type) VALUES (:d, 'WEB_PWA')"),
+                {"d": d},
+            )
+        await c.execute(
+            text(
+                "INSERT INTO family_guardian_links (borrower_device_id, guardian_alias, status)"
+                " VALUES (:d, 'Con trai', 'ACTIVE')"
+            ),
+            {"d": dev_a},
+        )
+        await c.execute(
+            text(
+                "INSERT INTO mule_account_nodes (id, bank_bin, account_hmac_sha256,"
+                " masked_account_display, account_cipher_envelope)"
+                " VALUES (:m, '970436', :h, '****7788', '\\x00')"
+            ),
+            {"m": mule, "h": uuid.uuid4().hex * 2},
+        )
+        for d in (dev_a, dev_b):
+            await c.execute(
+                text(
+                    "INSERT INTO mule_incident_edges (mule_node_id, reporter_device_id,"
+                    " evidence_channel) VALUES (:m, :d, 'VIETQR_CRYPTO_DECODED')"
+                ),
+                {"m": mule, "d": d},
+            )
+    receipt = await erase_device_and_commit(pg, None, dev_a)
+    try:
+        assert receipt.erased is True and receipt.contributions_preserved == 1
+        async with pg_admin.connect() as c:
+            rem_links = (
+                await c.execute(
+                    text(
+                        "SELECT count(*) FROM family_guardian_links WHERE borrower_device_id = :d"
+                    ),
+                    {"d": dev_a},
+                )
+            ).scalar_one()
+            votes = (
+                await c.execute(
+                    text(
+                        "SELECT count(DISTINCT reporter_device_id) FROM mule_incident_edges"
+                        " WHERE mule_node_id = :m"
+                    ),
+                    {"m": mule},
+                )
+            ).scalar_one()
+        assert rem_links == 0
+        assert votes == 2
+    finally:
+        async with pg_admin.begin() as c:
+            await c.execute(text("DELETE FROM mule_account_nodes WHERE id = :m"), {"m": mule})
+            await c.execute(
+                text("DELETE FROM anonymous_devices WHERE id IN (:a, :b, :t)"),
+                {"a": dev_a, "b": dev_b, "t": receipt.tombstone_id},
+            )

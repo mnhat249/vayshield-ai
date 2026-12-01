@@ -110,6 +110,13 @@ def test_production_ok_with_all_secrets() -> None:
             base64.b64encode(b"DEV-ONLY-ed25519-seed-000000000").decode(),
         ),
         ("jwt_ops_secret", "change-me-please"),
+        ("jwt_ops_secret", "my-prefix-dev-only-secret-0001"),
+        ("pepper_b2b_phone", "TEST_DEV_ONLY_PEPPER_1234567890"),
+        ("pepper_mule_account", base64.b64encode(b"xx-change_me-yy-0000000000000000").decode()),
+        ("kms_master_kek", base64.b64encode(b"\x00" * 32).decode()),
+        ("ed25519_policy_private_key", "0" * 32),
+        ("sandbox_vip_code", "placeholder-vip-code"),
+        ("judge_ops_quick_login_code", "not_for_prod_judge_code_12345"),
     ],
 )
 def test_ec_ops_dev_only_secrets_rejected_in_prod_and_staging(
