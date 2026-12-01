@@ -32,7 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     # 1. Cổng bắt buộc: chạy secret_scan.py trước khi nén.
-    scan = subprocess.run(  # nosec B603
+    scan = subprocess.run(  # noqa: S603
         [sys.executable, str(ROOT / "infra/scripts/secret_scan.py"), "--root", str(ROOT)],
         check=False,
     )
