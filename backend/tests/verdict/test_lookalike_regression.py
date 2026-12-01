@@ -37,7 +37,7 @@ def _flat(groups: dict[str, list[str]]) -> list[tuple[str, str]]:
 
 
 def test_regression_suite_size() -> None:
-    assert len(LENDERS) == 22  # 10 ngân hàng + 12 FinCo
+    assert len(LENDERS) == 26  # 10 ngân hàng + đủ 16 FinCo cấp phép NHNN
     assert cases.ALL_NAMES_COUNT >= 300
 
 

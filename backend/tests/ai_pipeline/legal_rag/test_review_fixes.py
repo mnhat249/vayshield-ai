@@ -104,7 +104,19 @@ async def test_query_too_long_refused() -> None:
 
 
 async def test_to_dict_includes_pending_and_fully_verified() -> None:
-    d = (await make().explain_verdict("V_RED_CRIMINAL_USURY")).to_dict()
+    verified = (await make().explain_verdict("V_RED_CRIMINAL_USURY")).to_dict()
+    assert verified["fully_verified"] is True
+    assert verified["pending_sources"] == []
+
+    unverified = [
+        replace(
+            n,
+            verified=False,
+            verbatim_content="" if n.clause_code != "BLDS_2015_D468" else n.verbatim_content,
+        )
+        for n in seed_nodes()
+    ]
+    d = (await make(unverified).explain_verdict("V_RED_CRIMINAL_USURY")).to_dict()
     assert d["fully_verified"] is False
     assert {p["clause_code"] for p in d["pending_sources"]} == {  # type: ignore[attr-defined]
         "BLHS_2015_D201",
@@ -122,9 +134,12 @@ async def test_today_uses_vietnam_timezone() -> None:
 
 
 async def test_verified_node_with_sentinel_date_still_unknown_date() -> None:
+    from seeds.data import UNKNOWN_DATE
+
     node = replace(
         seed_nodes()[0],
         verified=True,
+        effective_date=date.fromisoformat(UNKNOWN_DATE),
         doc_number="91/2015/QH13",
         verbatim_content="Nội dung kiểm thử.",
     )

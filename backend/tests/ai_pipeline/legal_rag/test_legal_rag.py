@@ -75,7 +75,27 @@ async def test_explain_does_not_pull_graph_neighbours() -> None:
 
 async def test_only_verbatim_nodes_are_cited_and_unverified_flagged() -> None:
     """Không bịa nguyên văn: node rỗng verbatim chỉ vào pending_sources; unverified có ghi chú."""
-    exp = await make().explain_verdict("V_RED_CRIMINAL_USURY")
+    # Seed thật đã verified=True đầy đủ 3 điều khoản của V_RED_CRIMINAL_USURY.
+    verified_exp = await make().explain_verdict("V_RED_CRIMINAL_USURY")
+    assert {c.clause_code for c in verified_exp.citations} == {
+        "BLDS_2015_D468",
+        "BLHS_2015_D201",
+        "NQ_01_2021_HDTP",
+    }
+    assert verified_exp.pending_sources == ()
+    assert verified_exp.fully_verified is True
+    assert "chưa được đối chiếu" not in verified_exp.plain_vi
+
+    # Phòng thủ với node chưa xác minh hoặc chưa có nguyên văn.
+    synthetic = [
+        replace(
+            n,
+            verified=False,
+            verbatim_content="" if n.clause_code != "BLDS_2015_D468" else n.verbatim_content,
+        )
+        for n in seed_nodes()
+    ]
+    exp = await make(synthetic).explain_verdict("V_RED_CRIMINAL_USURY")
     assert [c.clause_code for c in exp.citations] == ["BLDS_2015_D468"]
     cit = exp.citations[0]
     assert cit.verified is False
@@ -167,7 +187,13 @@ async def test_retrieval_recomputes_embeddings_via_adapter_and_caches() -> None:
 
 
 async def test_unverified_hits_hide_doc_number_and_date() -> None:
-    out = await make().hybrid_search("nghị định sandbox P2P 100 triệu")
+    verified_out = await make().hybrid_search("nghị định sandbox P2P 100 triệu")
+    nd_ok = next(h for h in verified_out.hits if h.clause_code == "ND_94_2025")
+    assert nd_ok.verified is True and nd_ok.doc_number == "94/2025/NĐ-CP"
+    assert nd_ok.effective_date == date(2025, 7, 1)
+
+    unverified = [replace(n, verified=False) for n in seed_nodes()]
+    out = await make(unverified).hybrid_search("nghị định sandbox P2P 100 triệu")
     nd = next(h for h in out.hits if h.clause_code == "ND_94_2025")
     assert nd.verified is False and nd.doc_number is None and nd.effective_date is None
     assert nd.note

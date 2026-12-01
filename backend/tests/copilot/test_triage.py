@@ -215,3 +215,30 @@ async def test_s2_ec48_review_far_future_transfer_does_not_claim_full_hour(
     d = far.json()
     assert d["golden_hour_remaining_minutes"] == 0
     assert "tương lai" in d["steps_vi"][0]
+
+
+async def test_s2_ec48_default_verified_bank_hotline_registry(
+    sandbox_app: FastAPI, client: httpx.AsyncClient, fake_clock: FakeClock
+) -> None:
+    """R04: danh bạ mặc định có 18 ngân hàng NAPAS verified=True; BIN lạ vẫn fail-safe rỗng."""
+    from app.triage.hotlines import DEFAULT_VERIFIED_BANK_HOTLINES
+
+    assert len(DEFAULT_VERIFIED_BANK_HOTLINES) >= 18
+    r = await client.post(
+        URL,
+        json=_body(fake_clock, victim_bank_bin="970436", mule_bank_bin="970407"),
+        headers=SANDBOX_HEADERS,
+    )
+    assert r.status_code == 200
+    hotlines = r.json()["bank_freeze_hotlines"]
+    assert hotlines[0]["bank_short_name"] == "Vietcombank"
+    assert hotlines[0]["hotline"] == "1900 54 54 13" and hotlines[0]["verified"] is True
+    assert hotlines[1]["bank_short_name"] == "Techcombank"
+    assert hotlines[1]["hotline"] == "1800 588 822" and hotlines[1]["verified"] is True
+    unknown = await client.post(
+        URL,
+        json=_body(fake_clock, victim_bank_bin="970999", mule_bank_bin=None),
+        headers=SANDBOX_HEADERS,
+    )
+    assert unknown.json()["bank_freeze_hotlines"][0]["verified"] is False
+    assert unknown.json()["bank_freeze_hotlines"][0]["hotline"] == ""
