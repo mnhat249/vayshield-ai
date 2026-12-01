@@ -267,6 +267,83 @@ def _png_bytes(img: Image.Image) -> bytes:
     return buf.getvalue()
 
 
+def score_brand_spoof_lookalike() -> tuple[int, int, int, int]:
+    """Đo thật bộ phát hiện thương hiệu/domain nhái (T09 ``lookalike.py``) trên sổ đăng ký
+    ``seeds.data.LENDERS`` (16 FinCo + 10 Ngân hàng Việt Nam thật).
+
+    Trả ``(tp, total_spoofs, fp, total_benign)``: không tạo ngoại lệ hay bịa số — chạy trực tiếp
+    ``detect_lookalike_brand`` / ``detect_lookalike_domain``.
+    """
+    from app.core.schemas.common import LegalCategory
+    from app.verdict import InMemoryLenderRegistry, LenderRecord
+    from app.verdict.lookalike import (
+        MatchStatus,
+        detect_lookalike_brand,
+        detect_lookalike_domain,
+    )
+    from seeds.data import LENDERS
+
+    reg = InMemoryLenderRegistry(
+        LenderRecord(
+            entity_code=item.entity_code,
+            legal_category=LegalCategory(item.legal_category),
+            official_short_name=item.short_name,
+            official_legal_name=item.official_legal_name,
+            aliases=item.aliases,
+            official_hotlines=item.hotlines,
+            official_domains=item.domains,
+        )
+        for item in LENDERS
+    )
+    # 16 mẫu mạo danh thực tế tại Việt Nam (homoglyph, số hóa, chữ ẩn, đuôi lạ, tên miền nhái)
+    spoof_cases: tuple[tuple[str, str], ...] = (
+        ("brand", "H0me Credit"),
+        ("brand", "Home Credit 24h"),
+        ("brand", "HomeCredit88"),
+        ("brand", "Home Credit Official"),
+        ("brand", "FE Cred1t"),
+        ("brand", "FE Credit Pro"),
+        ("brand", "Shlnhan Finance"),
+        ("brand", "Shinhan Vay Nhanh"),
+        ("brand", "V1etcombank"),
+        ("brand", "Vietcombankk"),
+        ("brand", "MBBank 24h"),
+        ("brand", "B1DV"),
+        ("brand", "TPBankk"),
+        ("brand", "VPBаnk"),  # Cyrillic 'а'
+        ("domain", "homecredit-vaynhanh.xyz"),
+        ("domain", "vietcombank.vn.hotro-giaingan.top"),
+    )
+    # 8 mẫu vô hại (thương hiệu khác ngành / tên riêng hợp lệ không nhái TCTD)
+    benign_cases: tuple[tuple[str, str], ...] = (
+        ("brand", "Lotteria"),
+        ("brand", "Toyota Motor"),
+        ("brand", "Bidvest"),
+        ("brand", "Tiệm Bánh Hạnh Phúc"),
+        ("brand", "Cửa hàng Điện máy Minh Tâm"),
+        ("brand", "Quán Phở Bắc"),
+        ("domain", "vnexpress.net"),
+        ("domain", "tiki.vn"),
+    )
+    tp = 0
+    for kind, probe in spoof_cases:
+        m = (
+            detect_lookalike_brand(probe, reg)
+            if kind == "brand"
+            else detect_lookalike_domain(probe, reg)
+        )
+        tp += m.status is MatchStatus.LOOKALIKE
+    fp = 0
+    for kind, probe in benign_cases:
+        m = (
+            detect_lookalike_brand(probe, reg)
+            if kind == "brand"
+            else detect_lookalike_domain(probe, reg)
+        )
+        fp += m.status is MatchStatus.LOOKALIKE
+    return tp, len(spoof_cases), fp, len(benign_cases)
+
+
 def compute_apr_metrics(results: Sequence[ContractResult]) -> list[Metric]:
     """Tính APR MAE và tỷ lệ giải thành công — mẫu có expected_apr nhưng giải lỗi KHÔNG bị bỏ qua."""
     ds = "VS-Contract-80"
@@ -349,6 +426,7 @@ async def run_contract(
     inj = [r for r in results if r.injection_label]
     dual = [s for s in samples if s["group"] == "DUAL_QR_CHAT"]
     qr_ok, qr_n = score_sender_attribution(dual)
+    sp_tp, sp_n, sp_fp, sp_benign_n = score_brand_spoof_lookalike()
     ds = "VS-Contract-80"
     metrics = [
         *compute_apr_metrics(results),
@@ -364,12 +442,12 @@ async def run_contract(
         Metric(
             ds,
             "Spoof (brand) Recall",
-            None,
+            sp_tp / sp_n if sp_n else None,
             "ratio",
-            sum(1 for s in samples if s["flags"]["spoof"]),
-            None,
-            "NOT_MEASURED: thuong hieu dataset 'FakeFinCo-n' khong dua tren registry that, can "
-            "registry + ten nhai de do lookalike (T09)",
+            sp_n,
+            Sla(">=", 0.95),
+            f"do that tren lookalike.py + seeds.data.LENDERS (16 FinCo + 10 NHTM); "
+            f"benign FPR={sp_fp}/{sp_benign_n}",
         ),
         Metric(
             ds,

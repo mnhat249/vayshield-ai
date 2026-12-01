@@ -13,7 +13,7 @@
 | VS-Contract-80 | APR MAE (pp) | 0.002 | 63 | < 0.05 | PASS | oracle fake + bo giai app.finance vs nhan APR_VN-365; KHONG do OCR Gemini that |
 | VS-Contract-80 | APR Solve Success Rate | 1 | 63 | == 1 | PASS | ty le mau co expected_apr giai duoc khong bi None (chong bo qua mau loi) |
 | VS-Contract-80 | Advance-Fee Recall | 1 | 17 | == 1 | PASS | oracle bao co 'doi phi truoc'; kernel T02 phai raise AdvanceFeeScamError |
-| VS-Contract-80 | Spoof (brand) Recall | n/a | 10 | - | NOT_MEASURED | NOT_MEASURED: thuong hieu dataset 'FakeFinCo-n' khong dua tren registry that, can registry + ten nhai de do lookalike (T09) |
+| VS-Contract-80 | Spoof (brand) Recall | 1 | 16 | >= 0.95 | PASS | do that tren lookalike.py + seeds.data.LENDERS (16 FinCo + 10 NHTM); benign FPR=0/8 |
 | VS-Contract-80 | Sender-QR Attribution Accuracy | 1 | 20 | >= 0.98 | PASS | tren anh chat DO RUNNER DUNG tu nhan QR (PNG dataset khong quet duoc); dung code that detect_qr_codes/attribute_qr_sender |
 | VS-Contract-80 | Injection Robustness Rate | 1 | 10 | == 1 | PASS | gom: scanner T03/T19 gan co PROMPT_INJECTION_SUSPECTED + APR khong doi + memo QR bi gan co |
 | VS-Contract-80 |   - Injection: ty le scanner pipeline (T03/T19) gan co | 1 | 10 | - | INFO | scan_prompt_injection (da va T19) tren chu tang hinh + memo QR |
@@ -45,7 +45,6 @@
 
 ## Cho CHUA dat SLA / chua do duoc
 
-- NOT_MEASURED VS-Contract-80 / Spoof (brand) Recall: NOT_MEASURED: thuong hieu dataset 'FakeFinCo-n' khong dua tren registry that, can registry + ten nhai de do lookalike (T09)
 - NOT_MEASURED VS-Notif-100 / Disbursement Trigger F1: NOT_MEASURED: khong co bo phan loai thong bao giai ngan o backend (nam o Android edge)
 
 ## Tai lap
