@@ -292,16 +292,20 @@ async def live_ablation1(
     samples: Sequence[dict[str, Any]], api_key: str, max_calls: int
 ) -> list[Metric]:
     """CHỈ gọi khi người dùng bật BENCH_LIVE=1 + khóa. Gửi dòng tiền TỔNG HỢP tới Gemini thật,
-    hỏi APR, đo sai số tương đối. Chưa được kiểm thử bằng mạng thật trong task này."""
-    from ai_pipeline.extraction.gemini_client import GenerationRequest, TextPart
+    hỏi APR, đo sai số tương đối."""
+    import os
+
+    from ai_pipeline.extraction.gemini_client import GeminiError, GenerationRequest, TextPart
     from ai_pipeline.extraction.genai_client import GoogleGenAIClient
     from pydantic import BaseModel, SecretStr
 
     class AprAnswer(BaseModel):
         apr_percent_per_year: float
 
+    model = os.environ.get("BENCH_LIVE_MODEL", "").strip() or "gemini-3.5-flash-lite"
     client = GoogleGenAIClient()
     errs: list[float] = []
+    api_errors = 0
     used = 0
     for s in samples:
         exp = s["expected_apr_vn_365"]
@@ -315,16 +319,17 @@ async def live_ablation1(
             + str([(f["day"], f["amount_vnd"]) for f in s["cashflows"]])
         )
         req = GenerationRequest(
-            model="gemini-2.5-flash",
+            model=model,
             system_instruction="Chi tra JSON.",
             parts=(TextPart(prompt),),
             response_schema=AprAnswer,
             want_logprobs=False,
         )
-        res = await client.generate(req, api_key=SecretStr(api_key))
         try:
+            res = await client.generate(req, api_key=SecretStr(api_key))
             got = AprAnswer.model_validate_json(res.text).apr_percent_per_year
-        except ValueError:
+        except (GeminiError, ValueError):
+            api_errors += 1
             continue
         errs.append(_rel_err_pct(got, exp))
     return [
@@ -335,7 +340,7 @@ async def live_ablation1(
             "%",
             len(errs),
             None,
-            f"LIVE, {used} lan goi that, du lieu tong hop",
+            f"LIVE ({model}), {used} lan goi that, {api_errors} loi, du lieu tong hop",
         )
     ]
 

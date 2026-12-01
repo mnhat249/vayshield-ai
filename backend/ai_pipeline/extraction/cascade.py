@@ -56,9 +56,9 @@ class ModelAttempt:
 
 @dataclass(frozen=True, slots=True)
 class CascadeConfig:
-    primary_model: str = "gemini-2.5-flash"
-    secondary_model: str = "gemini-2.5-flash-lite"
-    escalation_model: str = "gemini-2.5-pro"
+    primary_model: str = "gemini-3.5-flash-lite"
+    secondary_model: str = "gemini-3.1-flash-lite"
+    escalation_model: str = "gemini-3.8-flash"
     soft_timeout_s: float = 4.5  # S2-EC46
     failover_timeout_s: float = 6.0  # File 2 §3.1
     secondary_timeout_s: float = 6.0

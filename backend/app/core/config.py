@@ -105,9 +105,9 @@ class Settings(BaseSettings):
     # --- Gemini (File 1 ADR-04, File 6 §1.2 mục 3) ------------------------
     gemini_api_keys: CsvSecretList = Field(default_factory=list)  # pool công cộng
     gemini_vip_keys: CsvSecretList = Field(default_factory=list)  # pool riêng giám khảo
-    gemini_model_primary: str = "gemini-2.5-flash"
-    gemini_model_escalation: str = "gemini-2.5-pro"
-    gemini_model_secondary: str = "gemini-2.5-flash-lite"
+    gemini_model_primary: str = "gemini-3.5-flash-lite"
+    gemini_model_escalation: str = "gemini-3.8-flash"
+    gemini_model_secondary: str = "gemini-3.1-flash-lite"
     gemini_soft_timeout_s: float = Field(default=4.5, gt=0)  # S2-EC46
     gemini_failover_timeout_s: float = Field(default=6.0, gt=0)  # File 2 §3.1
     gemini_daily_budget_usd: float = Field(default=5.0, ge=0)

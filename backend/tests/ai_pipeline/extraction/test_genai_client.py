@@ -72,3 +72,49 @@ async def test_s2_ec46_network_errors_become_transient(
 )
 def test_map_api_error(code: int | None, err: type[Exception]) -> None:
     assert isinstance(genai_client.map_api_error(code), err)
+
+
+async def test_pydantic_schema_uses_response_json_schema(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pydantic schema có gt/ge phải đi qua response_json_schema (tránh extra_forbidden)."""
+    captured: list[Any] = []
+
+    class _Models:
+        async def generate_content(self, **kwargs: Any) -> Any:
+            captured.append(kwargs["config"])
+            return SimpleNamespace(text='{"ok": true}', candidates=[])
+
+    class _Client:
+        def __init__(self, **_: Any) -> None:
+            self.aio = SimpleNamespace(models=_Models())
+
+    monkeypatch.setattr(genai_client, "genai", SimpleNamespace(Client=_Client))
+    res = await genai_client.GoogleGenAIClient().generate(REQ, api_key=SecretStr("k"))
+    assert res.text == '{"ok": true}'
+    assert captured[0].response_json_schema is not None
+    assert captured[0].response_schema is None
+
+
+async def test_logprobs_400_retries_without_logprobs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Model không hỗ trợ logprobs (400 INVALID_ARGUMENT) → tự động thử lại không logprobs."""
+    from google.genai import errors as genai_errors
+
+    seen_logprobs: list[bool | None] = []
+
+    class _Models:
+        async def generate_content(self, **kwargs: Any) -> Any:
+            cfg = kwargs["config"]
+            seen_logprobs.append(cfg.response_logprobs)
+            if cfg.response_logprobs:
+                raise genai_errors.ClientError(
+                    400, {"error": {"message": "Logprobs is not enabled for this model"}}
+                )
+            return SimpleNamespace(text='{"ok": true}', candidates=[])
+
+    class _Client:
+        def __init__(self, **_: Any) -> None:
+            self.aio = SimpleNamespace(models=_Models())
+
+    monkeypatch.setattr(genai_client, "genai", SimpleNamespace(Client=_Client))
+    res = await genai_client.GoogleGenAIClient().generate(REQ, api_key=SecretStr("k"))
+    assert res.text == '{"ok": true}'
+    assert seen_logprobs == [True, False]
