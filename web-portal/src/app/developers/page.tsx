@@ -216,19 +216,19 @@ export default function DevelopersPortalPage() {
       <main id="main-content" className="mx-auto max-w-7xl px-4 py-6 space-y-5">
         <Tabs defaultValue="scalar">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <TabsList className="bg-slate-900 border border-slate-800 p-1">
+            <TabsList className="grid h-auto w-full grid-cols-1 gap-1 border border-slate-800 bg-slate-900 p-1 sm:inline-flex sm:w-auto">
               <TabsTrigger
                 value="scalar"
-                className="text-sm font-bold text-slate-300 data-active:bg-emerald-600 data-active:text-white"
+                className="min-h-10 whitespace-normal px-3 py-2 text-sm font-bold text-slate-300 data-active:bg-emerald-600 data-active:text-white sm:whitespace-nowrap"
               >
-                <BookOpen className="mr-1.5 size-4" aria-hidden="true" />
+                <BookOpen className="mr-1.5 size-4 shrink-0" aria-hidden="true" />
                 Tài liệu OpenAPI Sống (Scalar)
               </TabsTrigger>
               <TabsTrigger
                 value="webhook"
-                className="text-sm font-bold text-slate-300 data-active:bg-emerald-600 data-active:text-white"
+                className="min-h-10 whitespace-normal px-3 py-2 text-sm font-bold text-slate-300 data-active:bg-emerald-600 data-active:text-white sm:whitespace-nowrap"
               >
-                <Send className="mr-1.5 size-4" aria-hidden="true" />
+                <Send className="mr-1.5 size-4 shrink-0" aria-hidden="true" />
                 Ký &amp; Bắn thử B2B Webhook (HMAC-SHA256)
               </TabsTrigger>
             </TabsList>

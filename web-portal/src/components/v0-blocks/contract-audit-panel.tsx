@@ -640,7 +640,8 @@ export function ContractAuditPanel({
       {/* BƯỚC 3: THẺ KẾT QUẢ ĐÈN GIAO THÔNG (Progressive Disclosure) */}
       {auditState.status === "done" && auditState.result && (() => {
         const { verdict, vietqr, fields, recalculated, computedInMs } = auditState.result;
-        const pres = VERDICT_COPY[verdict.verdict_code];
+        const pres =
+          VERDICT_COPY[verdict.verdict_code] ?? VERDICT_COPY.V_AMBER_INCOMPLETE_DOC;
         const styles = toneCardStyles(pres.tone);
         const isInfiniteAdvanceFee =
           verdict.kernel_signal === "INFINITE_APR_ADVANCE_FEE_SCAM";
