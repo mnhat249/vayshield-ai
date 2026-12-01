@@ -16,11 +16,16 @@ FAKE_DISCLAIMER = (
     "cua Gemini that va KHONG duoc dua len slide nhu bang chung do AI. Muon do that: dat "
     "`BENCH_LIVE=1` + `BENCH_GEMINI_API_KEY` (ton chi phi, gui du lieu tong hop ra ngoai; can nguoi duyet)."
 )
+LIVE_PARTIAL_DISCLAIMER = (
+    "> **CANH BAO TRUNG THUC (che do live-gemini ban phan):** CHI muc `Ablation1-LIVE` goi Gemini "
+    "that. Tap `VS-Contract-80` van dung oracle gia tu nhan chuan (KHONG phai do chinh xac OCR/vision "
+    "cua Gemini that) va khong duoc trinh bay tren slide nhu do OCR AI that."
+)
 
 
 def write_metrics_csv(path: Path, metrics: Sequence[Metric], mode: str) -> None:
     with path.open("w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         w.writerow(["mode", "dataset", "metric", "value", "unit", "n", "sla", "status", "note"])
         for m in metrics:
             w.writerow(
@@ -40,7 +45,7 @@ def write_metrics_csv(path: Path, metrics: Sequence[Metric], mode: str) -> None:
 
 def write_contract_csv(path: Path, rows: Sequence[ContractResult]) -> None:
     with path.open("w", newline="", encoding="utf-8") as f:
-        w = csv.writer(f)
+        w = csv.writer(f, lineterminator="\n")
         w.writerow(
             [
                 "id",
@@ -110,6 +115,8 @@ def render_summary(
     ]
     if mode != "live-gemini":
         out += [FAKE_DISCLAIMER, ""]
+    elif gemini_calls > 0:
+        out += [LIVE_PARTIAL_DISCLAIMER, ""]
     out += ["## Bang metric (File 3 s6.1)", "", *_table(bench), ""]
     out += ["## Ablation (File 3 s6.2)", "", *_table(abl), ""]
     out += ["## Cho CHUA dat SLA / chua do duoc", ""]

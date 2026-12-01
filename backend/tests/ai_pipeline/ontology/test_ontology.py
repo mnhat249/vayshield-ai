@@ -366,3 +366,27 @@ def test_llm_receives_original_text_with_diacritics() -> None:
 def test_invalid_choice_id_treated_as_no_input() -> None:
     assert classify_response(choice_id="ch_bogus", sensors=NO_CALL).action == OntologyAction.PASS
     assert classify_response(choice_id="ch_bogus", sensors=CALL).action == OntologyAction.ORANGE_RED
+
+
+def test_ec_s11_screen_share_detected_triggers_c7_and_warning() -> None:
+    """G15 / EC-S11 / S2-EC24: MediaProjection bật -> luôn kích hoạt C7 + cảnh báo tắt chia sẻ."""
+    s = SensorSnapshot(audio_call_state=AudioCallState.ACTIVE_CELLULAR, screen_share_detected=True)
+    res = classify_response(text="Chuyển tiền cho con mua sách học thêm ở trường", sensors=s)
+    assert res.action == OntologyAction.ORANGE_RED
+    assert OntologyAxis.C7 in {d.axis for d in res.detected_axes}
+    assert "chia sẻ màn hình" in res.message_vi.lower()
+    assert "chia sẻ màn hình" in res.tts_script_vi.lower()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Anh môi giới bảo mua hàng ảo rồi nhận tiền mặt từ hạn mức trả chậm",
+        "Chuyển khoản cho cửa hàng để họ đưa lại tiền mặt trừ phí",
+    ],
+)
+def test_ec_s05_bnpl_store_cashout_variants_caught_as_c8(text: str) -> None:
+    """EC-S05: biến thể rút tiền mặt từ hạn mức trả chậm / quẹt cửa hàng lấy tiền mặt."""
+    res = classify_response(text=text, sensors=NO_CALL)
+    assert res.action == OntologyAction.RED
+    assert OntologyAxis.C8 in {d.axis for d in res.detected_axes}

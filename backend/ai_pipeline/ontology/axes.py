@@ -68,12 +68,13 @@ AXIS_PATTERNS: dict[OntologyAxis, tuple[re.Pattern[str], ...]] = {
         r"\b(khoan vay|giai ngan)\b.{0,40}\b(dong|nop)\s+(tien\s+)?(phi\s+)?bao hiem\b",
     ),
     A.C8: _c(
-        r"\b(vi tra sau|mua truoc tra sau|bnpl|han muc tra sau)\b",
+        r"\b(vi tra sau|mua truoc tra sau|bnpl|han muc tra sau|han muc tra cham)\b",
         r"\bhan muc mua sam\b",
-        r"\b(don hang|giao dich|thanh toan)\s+(ao|gia|khong that|khong co that)\b",
+        r"\b(don hang|giao dich|thanh toan|mua hang)\s+(ao|gia|khong that|khong co that)\b",
         r"\bquet\s+(ma\s+)?(qr\s+)?.{0,30}\b(gia|ao|khong that)\b",
         r"\b(quet|dung)\s+(ma\s+)?qr\b.{0,40}\b(rut|lay|doi ra)\s+tien\b",
-        r"\b(rut|lay|doi ra)\s+tien\s+(mat\s+)?(tu|bang)\s+(vi tra sau|han muc|ma qr)\b",
+        r"\b(rut|lay|doi ra|nhan)\s+tien\s+(mat\s+)?(tu|bang)\s+(vi tra sau|han muc|ma qr)\b",
+        r"\b(chuyen khoan|thanh toan)\b.{0,30}\bcua hang\b.{0,40}\b(dua lai|tra lai|doi|rut)\b.{0,15}\btien mat\b",
     ),
     A.C9: _c(
         r"\bdung ten\b.{0,25}\b(vay|ho so|hop dong|cccd)\b",

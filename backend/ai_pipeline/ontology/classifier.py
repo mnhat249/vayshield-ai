@@ -25,6 +25,10 @@ HOTLINE_HINT_VI = (
     "Hình ảnh và giọng nói trên cuộc gọi video hoàn toàn có thể làm giả bằng AI — "
     "Chỉ gọi lại số Hotline chính thức!"
 )
+SCREEN_SHARE_HINT_VI = (
+    "Phát hiện đang chia sẻ màn hình! Hãy TẮT chia sẻ màn hình Zalo hoặc ứng dụng "
+    "điều khiển từ xa ngay lập tức trước khi chuyển tiền."
+)
 
 _ACTIVE_CALL = {"ACTIVE_CELLULAR", "ACTIVE_VOIP"}
 
@@ -172,6 +176,11 @@ def classify_response(
     elif in_call and hesitated and axes:
         axes[OntologyAxis.C7] = _c7_confidence(evasive, True, False, False)
 
+    # G15 / EC-S11 / S2-EC24: phát hiện chia sẻ màn hình (MediaProjection) khi mở app ngân hàng
+    # sau giải ngân -> kẻ gian đang theo dõi màn hình để chỉ đạo nạn nhân bấm vượt rào (C7).
+    if sensors.screen_share_detected:
+        axes[OntologyAxis.C7] = max(axes.get(OntologyAxis.C7, 0.0), 0.9)
+
     red_axes = [a for a in axes if a != OntologyAxis.C7]
     if red_axes:
         action = OntologyAction.RED
@@ -205,6 +214,9 @@ def classify_response(
         else:
             primary = OntologyAxis.C7
         message, tts = _AXIS_MESSAGES[primary]
+        if sensors.screen_share_detected:
+            message = f"{SCREEN_SHARE_HINT_VI} {message}"
+            tts = f"{SCREEN_SHARE_HINT_VI} {tts}"
         if hint:
             message = f"{message} {hint}"
             tts = f"{tts} {hint}"

@@ -78,9 +78,9 @@ async def run(
         key = (env if env is not None else __import__("os").environ)[live_gate.ENV_KEY]
         metrics += await ablations.live_ablation1(data["contract"], key, decision.max_calls)
     metrics += ablations.ablation2(data["coercion"])
-    adv = [r for r in c_rows if r.advance_fee_label]
-    mule = await ablations.run_mule_experiment(adv)
-    metrics += ablations.ablation3(mule, bool(adv))
+    scam_coercion = [s for s in data["coercion"] if s["label"] == "SCAM"]
+    mule = await ablations.run_mule_experiment(scam_coercion)
+    metrics += ablations.ablation3(mule)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     sizes = {k: len(v) for k, v in data.items()}

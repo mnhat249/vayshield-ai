@@ -191,13 +191,27 @@ def _make_settings() -> Settings:
 class MuleOutcome:
     static_blocked: int
     station_blocked_case1: int
+    station_evaluated: int
     graph_flagged_case2: int
     total: int
 
 
+def _station3_blocks_case1(sample: dict[str, Any]) -> bool:
+    """Chạy trực tiếp bộ phân loại hành vi Trạm 3 (không tra cứu STK mồi mới)."""
+    from app.core.schemas.common import OntologyAction
+
+    action, _ = classify_sample(sample, multimodal=True)
+    return action != OntologyAction.PASS
+
+
 async def run_mule_experiment(
-    advance_results: Sequence[ContractResult], n_accounts: int = N_MULE_ACCOUNTS
+    coercion_scam_samples: Sequence[dict[str, Any]],
+    n_accounts: int = N_MULE_ACCOUNTS,
 ) -> MuleOutcome:
+    """Ablation 3 (không tautology): ghép 20 STK mồi tuổi 0h (chưa có trong blacklist tĩnh) với
+    20 mẫu thao túng riêng biệt từ ``VS-Coercion-120`` chạy trực tiếp qua Trạm 3 (``classify_response``),
+    sau đó kiểm tra đồ thị Mule đạt ``QUORUM_REACHED`` ở thiết bị độc lập thứ 2 (S2-EC27).
+    """
     settings = _make_settings()
     clock = FakeClock()
     service = MuleGraphService(
@@ -210,14 +224,13 @@ async def run_mule_experiment(
     static_blacklist = {f"0000900{i:06d}" for i in range(500)}
     accounts = [f"00007{i:08d}" for i in range(n_accounts)]
     static = sum(a in static_blacklist for a in accounts)
-    station = 0
+    # Mỗi STK mới đi với 1 mẫu riêng biệt (KHÔNG nhân bản vòng lặp % len).
+    cases = list(coercion_scam_samples[:n_accounts])
+    station = sum(1 for sample in cases if _station3_blocks_case1(sample))
     flagged2 = 0
-    for i, acct in enumerate(accounts):
-        # Ca 1: hành trình Trạm 2 (Advance-Fee/QR) chặn dựa trên hợp đồng mẫu, chưa cần báo cáo nào.
-        if advance_results and advance_results[i % len(advance_results)].advance_fee_detected:
-            station += 1
+    for acct in accounts:
         now: datetime = clock.now() if hasattr(clock, "now") else datetime.now(UTC)
-        first = await service.report_mule_account(
+        await service.report_mule_account(
             bank_bin="970436",
             account_no=acct,
             reporter_device_id=uuid4(),
@@ -231,15 +244,15 @@ async def run_mule_experiment(
             channel=EvidenceChannel.VIETQR_CRYPTO_DECODED,
             now=now,
         )
-        _ = first
         flagged2 += second.status == SimoDossierStatus.QUORUM_REACHED
-    return MuleOutcome(static, station, flagged2, n_accounts)
+    return MuleOutcome(static, station, len(cases), flagged2, n_accounts)
 
 
-def ablation3(out: MuleOutcome, have_advance_samples: bool) -> list[Metric]:
+def ablation3(out: MuleOutcome) -> list[Metric]:
     ds = "Ablation3"
     note = (
-        "20 STK moi (tuoi 0h) la TONG HOP; ca 1 ghep voi hop dong advance-fee cua dataset theo vong"
+        "20 STK moi (tuoi 0h) la TONG HOP; ca 1 chay truc tiep classify_response (Tram 3) "
+        "tren cac mau rieng biet cua VS-Coercion-120 (khong tra cuu STK)"
     )
     return [
         Metric(
@@ -253,12 +266,12 @@ def ablation3(out: MuleOutcome, have_advance_samples: bool) -> list[Metric]:
         ),
         Metric(
             ds,
-            "VayShield Tram 2/3: chan ngay ca 1 / 20",
-            float(out.station_blocked_case1) if have_advance_samples else None,
+            f"VayShield Tram 3 (hanh vi): chan ngay ca 1 / {out.station_evaluated}",
+            float(out.station_blocked_case1) if out.station_evaluated else None,
             "count",
-            out.total,
+            out.station_evaluated,
             None,
-            note if have_advance_samples else "NOT_MEASURED: tap con khong co mau advance-fee",
+            note if out.station_evaluated else "NOT_MEASURED: khong co mau coercion trong tap con",
         ),
         Metric(
             ds,

@@ -136,12 +136,42 @@ def test_contract_apr_and_advance_fee_via_fake_pipeline(
 
 
 def test_s2_ec27_ablation3_static_blacklist_vs_quorum() -> None:
-    """Ablation 3: blacklist tĩnh 0/20; đồ thị Mule đạt quorum ở thiết bị thứ 2 (S2-EC27)."""
-    fake = suites.ContractResult("CT-X", "G", None, None, None, True, True, False, False, False)
-    out = asyncio.run(ablations.run_mule_experiment([fake]))
+    """Ablation 3 (không tautology): blacklist tĩnh 0/20; Trạm 3 đánh giá thật; Mule quorum ca 2."""
+    coercion = bench_core.load_labels("coercion")
+    scams = [s for s in coercion if s["label"] == "SCAM"]
+    out = asyncio.run(ablations.run_mule_experiment(scams))
     assert out.static_blocked == 0
     assert out.graph_flagged_case2 == out.total == 20
+    assert out.station_evaluated == 20
     assert out.station_blocked_case1 == 20
+
+    # Đối chứng âm: mẫu ROUTINE vô hại KHÔNG được tính là Trạm 3 chặn (chứng minh không tautology).
+    routines = [s for s in coercion if s["label"] == "ROUTINE"]
+    neg = asyncio.run(ablations.run_mule_experiment(routines, n_accounts=5))
+    assert neg.station_evaluated == 5
+    assert neg.station_blocked_case1 == 0
+
+
+def test_t17_live_mode_keeps_oracle_disclaimer() -> None:
+    """Review T17 #1: chế độ live-gemini vẫn phải giữ cảnh báo oracle khi VS-Contract-80 dùng oracle."""
+    import report
+
+    md = report.render_summary(
+        [], mode=bench_core.MODE_LIVE, quick=False, sizes={"contract": 80}, gemini_calls=80
+    )
+    assert "CANH BAO TRUNG THUC" in md
+    assert "oracle" in md.lower()
+
+
+def test_t17_apr_mae_fails_when_any_expected_sample_fails_to_solve() -> None:
+    """Review T17 #3: mẫu có expected_apr nhưng giải ra None KHÔNG được bỏ qua để MAE PASS giả."""
+    ok = suites.ContractResult("CT-1", "G", 50.0, 50.0, 0.0, False, False, False, False, True)
+    broken = suites.ContractResult("CT-2", "G", 80.0, None, None, False, False, False, False, False)
+    ms = suites.compute_apr_metrics([ok, broken])
+    mae = _metric(ms, "VS-Contract-80", "APR MAE")
+    solve = _metric(ms, "VS-Contract-80", "APR Solve")
+    assert mae.status == "FAIL"
+    assert solve.status == "FAIL" and solve.value == 0.5
 
 
 def test_ablation2_multimodal_not_worse_than_text_only() -> None:
@@ -149,6 +179,9 @@ def test_ablation2_multimodal_not_worse_than_text_only() -> None:
     text = suites.coercion_rates(samples, multimodal=False)
     multi = suites.coercion_rates(samples, multimodal=True)
     assert multi["scam_recall"] >= text["scam_recall"]
+    assert multi["scam_recall"] >= 0.967
+    assert multi["routine_fpr"] <= 0.033
+    assert multi["coached_detect"] >= 0.93
 
 
 def test_notif_zero_otp_leak() -> None:
