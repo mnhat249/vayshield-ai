@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application
+        android:name=".VayShieldApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/zero_cloud_backup_rules"
+        android:fullBackupContent="false"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Trạm 1: Lắng nghe cài đặt ứng dụng mới -->
+        <receiver
+            android:name="vn.vayshield.feature.apkguard.PackageInstallReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.PACKAGE_ADDED" />
+                <data android:scheme="package" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Trạm 2: Nhận trực tiếp 1-4 ảnh chia sẻ từ Zalo / Messenger / Thư viện ảnh -->
+        <activity
+            android:name="vn.vayshield.feature.contractaudit.ContractShareAuditActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Trạm 3A: Bộ lọc thông báo biến động giải ngân Zero-OTP -->
+        <service
+            android:name="vn.vayshield.feature.shield.ZeroOtpNotificationGateService"
+            android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <!-- Trạm 3B: Dịch vụ Khiên 24h (Chỉ chạy khi S4_SHIELD_ARMED_24H kích hoạt) -->
+        <service
+            android:name="vn.vayshield.feature.shield.DisbursementShieldForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="time_bounded_24h_post_loan_disbursement_anti_scam_shield" />
+        </service>
+
+        <!-- Trạm 3C: Màn hình Chắn Độc Lập Khóa Bình Tĩnh 15 Giây (FLAG_SECURE bật trong onCreate) -->
+        <activity
+            android:name="vn.vayshield.feature.shield.InterceptionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="portrait"
+            android:showOnLockScreen="true"
+            android:turnScreenOn="true" />
+
+        <!-- Phục hồi Khiên 24h sau khi khởi động lại hoặc cập nhật phiên bản -->
+        <receiver
+            android:name="vn.vayshield.feature.shield.BootAndUpdateRecoveryReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Ô Cài Đặt Nhanh 1 Chạm trên Thanh Trạng Thái ("Soi Vay Khẩn") -->
+        <service
+            android:name=".quicktile.VayShieldQuickTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_shield_tile"
+            android:label="@string/quick_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>
