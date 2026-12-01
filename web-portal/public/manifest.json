@@ -1,0 +1,12 @@
+{
+  "name": "VayShield AI — Trợ Lý An Toàn Vay Trực Tuyến",
+  "short_name": "VayShield",
+  "description": "Soi hợp đồng vay, phát hiện phí ứng trước & lãi suất ẩn, Khiên bảo vệ 24h và Cấp cứu 60 Phút Vàng.",
+  "lang": "vi",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a"
+}

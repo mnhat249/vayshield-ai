@@ -1,0 +1,75 @@
+// VayShield AI — Service Worker xử lý W3C VAPID Web Push (Zero-Amount Privacy Envelope)
+// Khớp hợp đồng PushPayload trong contracts/ws-protocol.json
+
+self.addEventListener("install", () => {
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener("push", (event) => {
+  let payload = {
+    kind: "EMERGENCY_ALERT",
+    title_vi: "Cảnh báo khẩn cấp từ VayShield",
+    body_vi: "Người thân của bạn có thể đang gặp rủi ro lừa đảo. Bấm để mở ngay.",
+    open_path: "/guardian",
+    escalation_id: null,
+    rescue_card_id: null,
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      payload = { ...payload, ...parsed };
+    } catch {
+      const text = event.data.text();
+      if (text) payload.body_vi = text;
+    }
+  }
+
+  const tag =
+    payload.escalation_id ||
+    payload.rescue_card_id ||
+    `vayshield-${payload.kind || "alert"}`;
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title_vi, {
+      body: payload.body_vi,
+      tag,
+      renotify: true,
+      requireInteraction: true,
+      vibrate: [250, 120, 250, 120, 400],
+      data: {
+        open_path: payload.open_path || "/guardian",
+        kind: payload.kind,
+        escalation_id: payload.escalation_id,
+        rescue_card_id: payload.rescue_card_id,
+      },
+    })
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const targetPath =
+    (event.notification.data && event.notification.data.open_path) || "/guardian";
+  const targetUrl = new URL(targetPath, self.location.origin).href;
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((clientList) => {
+        for (const client of clientList) {
+          if (client.url.startsWith(self.location.origin) && "focus" in client) {
+            if ("navigate" in client) {
+              client.navigate(targetUrl);
+            }
+            return client.focus();
+          }
+        }
+        return self.clients.openWindow(targetUrl);
+      })
+  );
+});
