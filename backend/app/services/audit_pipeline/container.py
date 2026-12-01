@@ -25,7 +25,9 @@ from redis.asyncio import Redis
 
 from ai_pipeline.extraction import ExtractionPipeline
 from ai_pipeline.extraction.cascade import CascadeConfig, ModelCascade
+from ai_pipeline.extraction.conformal import DEFAULT_CALIBRATED_Q_HAT, ConformalRouter
 from ai_pipeline.extraction.gemini_client import ApiKeyPool, GeminiClient
+from ai_pipeline.extraction.roi import adaptive_roi_crop
 from app.core import redis as core_redis
 from app.core.clock import Clock, get_clock
 from app.core.config import AppEnv, Settings, get_settings
@@ -177,7 +179,11 @@ def build_pipeline(
 
         client = GoogleGenAIClient()
     pool = ApiKeyPool(list(keys), clock)
-    return ExtractionPipeline(ModelCascade(client, pool, CascadeConfig.from_settings(settings)))
+    return ExtractionPipeline(
+        ModelCascade(client, pool, CascadeConfig.from_settings(settings)),
+        router=ConformalRouter(q_hat=DEFAULT_CALIBRATED_Q_HAT),
+        roi_cropper=adaptive_roi_crop,
+    )
 
 
 def _try[T](factory: Callable[[], T], what: str) -> T | None:

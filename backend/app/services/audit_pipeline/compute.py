@@ -182,6 +182,8 @@ def assess(
         package_name=facts.package_name,
         beneficiary_is_personal_account=facts.beneficiary_is_personal,
         account_frozen_notice=facts.frozen_notice,
+        qr_mule_quorum_hit=facts.qr_mule_quorum_hit,
+        prompt_injection_suspected=facts.prompt_injection_suspected,
     )
     match = match_lender(vin, provenance, registry)
     verdict = decide_verdict(vin, interval, match, provenance)

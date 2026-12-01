@@ -126,6 +126,8 @@ class LoanFacts:
     package_name: str | None = None
     beneficiary_is_personal: bool | None = None
     frozen_notice: bool = False
+    qr_mule_quorum_hit: bool = False
+    prompt_injection_suspected: bool = False
     # --- trạng thái xác nhận ---
     ambiguous: bool = False
     confidence: float = 1.0
@@ -177,6 +179,8 @@ class LoanFacts:
                 "pkg": self.package_name,
                 "personal": self.beneficiary_is_personal,
                 "frozen_notice": self.frozen_notice,
+                "mule_hit": self.qr_mule_quorum_hit,
+                "inj": self.prompt_injection_suspected,
             },
             "notes": [mask_optional(n, 200) or "" for n in self.notes[:MAX_NOTES]],
         }
@@ -216,6 +220,8 @@ class LoanFacts:
             package_name=prov.get("pkg"),
             beneficiary_is_personal=prov.get("personal"),
             frozen_notice=bool(prov.get("frozen_notice", False)),
+            qr_mule_quorum_hit=bool(prov.get("mule_hit", False)),
+            prompt_injection_suspected=bool(prov.get("inj", False)),
             notes=tuple(str(n) for n in data.get("notes", [])),
         )
 
