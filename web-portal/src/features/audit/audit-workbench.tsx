@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { NumericFormat } from "react-number-format";
-import { ArrowRight, CaretRight, Microphone, Warning } from "@phosphor-icons/react";
+import { ArrowRight, CaretRight, CircleNotch, Microphone, Warning } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -45,6 +45,7 @@ export function AuditWorkbench({
     runAudit,
     runSample,
     runQuickCalculate,
+    retryLast,
     recalculate,
     setVoiceResult,
     reset,
@@ -61,42 +62,74 @@ export function AuditWorkbench({
   const [manualRepay, setManualRepay] = useState<number>(10_800_000);
   const [manualDays, setManualDays] = useState<number>(14);
   const [manualUpfront, setManualUpfront] = useState(false);
+  // Số tiền phí ứng trước do người dùng nhập (đồng, số nguyên); undefined = để trống
+  const [manualUpfrontAmount, setManualUpfrontAmount] = useState<number | undefined>(undefined);
+  const [upfrontError, setUpfrontError] = useState<string | null>(null);
+
+  // Khoá chống bấm đúp: ref chặn ngay lập tức, state để render nút disabled
+  const busyRef = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+  const isRunning = state.status === "sanitizing" || state.status === "streaming";
+  const busy = submitting || isRunning;
 
   const isDone = state.status === "done" && Boolean(state.result);
-  if (onAuditCompleted) {
-    // Không gọi setState trực tiếp trong render; trang cha truyền callback ổn định khi cần
-  }
+
+  // Chỉ báo "đã kiểm tra" khi pha cuối done thành công; lỗi thì không báo true
+  useEffect(() => {
+    if (state.status === "done" && state.result) onAuditCompleted?.(true);
+  }, [state.status, state.result, onAuditCompleted]);
+
+  const guarded = useCallback(async (task: () => Promise<unknown>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setSubmitting(true);
+    try {
+      await task();
+    } finally {
+      busyRef.current = false;
+      setSubmitting(false);
+    }
+  }, []);
 
   const handleRunPhotoAudit = async () => {
     if (files.length === 0) {
       toast.info("Bạn hãy chọn ít nhất 1 ảnh hợp đồng, hoặc bấm thử 1 trong 3 mẫu bên dưới nhé.");
       return;
     }
-    await runAudit(files, { captureSource: "GALLERY" });
-    onAuditCompleted?.(true);
+    await guarded(() => runAudit(files, { captureSource: "GALLERY" }));
   };
 
   const handleRunSample = async (sampleId: string) => {
-    await runSample(sampleId, dailyWageVnd);
-    onAuditCompleted?.(true);
+    await guarded(() => runSample(sampleId, dailyWageVnd));
+  };
+
+  const handleRetry = async () => {
+    await guarded(() => retryLast());
   };
 
   const handleManualSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busyRef.current) return;
     if (manualNet <= 0 || manualRepay <= 0 || manualDays <= 0) {
       toast.error("Vui lòng nhập đủ 3 con số lớn hơn 0.");
       return;
     }
-    await runQuickCalculate({
-      nominal_principal_vnd: Math.max(manualNominal, manualNet),
-      net_disbursed_vnd: manualNet,
-      total_repayment_vnd: manualRepay,
-      tenure_days: manualDays,
-      daily_wage_vnd: dailyWageVnd,
-      upfront_fee_demanded: manualUpfront,
-      upfront_fee_amount_vnd: manualUpfront ? 1_000_000 : null,
-    });
-    onAuditCompleted?.(true);
+    if (manualUpfront && (!manualUpfrontAmount || manualUpfrontAmount <= 0)) {
+      setUpfrontError("Hãy nhập số tiền phí bên cho vay đòi chuyển trước (lớn hơn 0).");
+      return;
+    }
+    setUpfrontError(null);
+    await guarded(() =>
+      runQuickCalculate({
+        nominal_principal_vnd: Math.max(manualNominal, manualNet),
+        net_disbursed_vnd: manualNet,
+        total_repayment_vnd: manualRepay,
+        tenure_days: manualDays,
+        daily_wage_vnd: dailyWageVnd,
+        upfront_fee_demanded: manualUpfront,
+        upfront_fee_amount_vnd: manualUpfront ? Math.trunc(manualUpfrontAmount ?? 0) : null,
+      })
+    );
   };
 
   const handleResetAll = () => {
@@ -163,7 +196,13 @@ export function AuditWorkbench({
               "Bạn không cần chờ: nhập số tiền vay, thực nhận và phải trả, VayShield tính ngay."}
           </AlertDescription>
           <div className="col-span-2 flex flex-wrap gap-2 pt-1">
+            {files.length > 0 && (
+              <Button onClick={() => void handleRetry()} disabled={busy}>
+                Thử lại
+              </Button>
+            )}
             <Button
+              variant={files.length > 0 ? "outline" : "default"}
               onClick={() => {
                 reset();
                 setInputMode("manual");
@@ -222,9 +261,15 @@ export function AuditWorkbench({
                   size="lg"
                   className="w-full"
                   onClick={() => void handleRunPhotoAudit()}
-                  disabled={files.length === 0}
+                  disabled={files.length === 0 || busy}
+                  aria-describedby={busy ? "audit-busy-note" : undefined}
                 >
-                  {files.length > 0 ? "Kiểm tra hợp đồng" : "Chọn ảnh để kiểm tra"}
+                  {busy && <CircleNotch size={16} weight="regular" className="animate-spin" />}
+                  {busy
+                    ? "Đang đọc ảnh…"
+                    : files.length > 0
+                      ? "Kiểm tra hợp đồng"
+                      : "Chọn ảnh để kiểm tra"}
                 </Button>
               </TabsContent>
 
@@ -279,13 +324,60 @@ export function AuditWorkbench({
                     Bên cho vay đòi chuyển phí hoặc cọc trước khi giải ngân
                   </label>
 
-                  <Button type="submit" size="lg" className="w-full">
-                    Tính lãi thật
+                  {manualUpfront && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="manual-upfront-amount">
+                        Số tiền phí ứng trước họ đòi chuyển (VND)
+                      </Label>
+                      <NumericFormat
+                        id="manual-upfront-amount"
+                        customInput={Input}
+                        value={manualUpfrontAmount ?? ""}
+                        thousandSeparator="."
+                        decimalSeparator=","
+                        decimalScale={0}
+                        allowNegative={false}
+                        inputMode="numeric"
+                        className="tabular-nums"
+                        aria-invalid={upfrontError ? true : undefined}
+                        aria-describedby={upfrontError ? "manual-upfront-error" : undefined}
+                        onValueChange={(v) => {
+                          setManualUpfrontAmount(v.floatValue);
+                          if (upfrontError) setUpfrontError(null);
+                        }}
+                      />
+                      {upfrontError ? (
+                        <p id="manual-upfront-error" role="alert" className="text-xs text-danger">
+                          {upfrontError}
+                        </p>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          {vndToVietnameseWords(manualUpfrontAmount ?? 0)}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  <Button
+                    type="submit"
+                    size="lg"
+                    className="w-full"
+                    disabled={busy}
+                    aria-describedby={busy ? "audit-busy-note" : undefined}
+                  >
+                    {busy && <CircleNotch size={16} weight="regular" className="animate-spin" />}
+                    {busy ? "Đang tính…" : "Tính lãi thật"}
                   </Button>
                 </form>
               </TabsContent>
             </Tabs>
           </Card>
+
+          {busy && (
+            <p id="audit-busy-note" role="status" className="text-sm text-muted-foreground">
+              Đang đọc ảnh… vui lòng đợi, không cần bấm lại.
+            </p>
+          )}
 
           <section className="space-y-3">
             <h2 className="type-title text-foreground">Chưa có hợp đồng? Thử một ví dụ</h2>
@@ -296,7 +388,9 @@ export function AuditWorkbench({
                     <button
                       type="button"
                       onClick={() => void handleRunSample(sample.sample_id)}
-                      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted sm:px-6"
+                      disabled={busy}
+                      aria-describedby={busy ? "audit-busy-note" : undefined}
+                      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted disabled:pointer-events-none disabled:opacity-60 sm:px-6"
                     >
                       <Badge variant={toneBadge(sample.tone)} className="shrink-0">
                         {sample.badge_vi}
@@ -340,7 +434,6 @@ export function AuditWorkbench({
         auth={auth}
         onResultReady={(res) => {
           setVoiceResult(res.audit_id, res.verdict);
-          onAuditCompleted?.(true);
         }}
       />
     </div>

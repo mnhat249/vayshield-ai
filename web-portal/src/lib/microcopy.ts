@@ -271,7 +271,7 @@ export function friendlyErrorMessage(code?: string, serverMessage?: string): str
   if (serverMessage && serverMessage.trim().length > 0) return serverMessage;
   switch (code) {
     case "RATE_LIMITED":
-      return "Bạn thao tác hơi nhanh. Vui lòng đợi vài giây rồi bấm Thử lại nhé.";
+      return "Bạn thao tác hơi nhanh. Vui lòng đợi vài giây rồi thử lại nhé.";
     case "PAYLOAD_TOO_LARGE":
       return "Ảnh dung lượng quá lớn. Hãy chọn ảnh rõ gọn hơn (tối đa 4 ảnh).";
     case "UNSUPPORTED_MEDIA_TYPE":
@@ -282,8 +282,8 @@ export function friendlyErrorMessage(code?: string, serverMessage?: string): str
       return "Mã ghép đôi đã bị khóa do nhập sai quá số lần quy định. Hãy tạo mã mới trên máy người vay.";
     case "SERVICE_DEGRADED":
     case "UPSTREAM_TIMEOUT":
-      return "Kết nối đọc ảnh đang bận — ảnh bạn chọn vẫn còn nguyên. Bấm Thử lại hoặc tự điền 3 ô số bên dưới để tính ngay.";
+      return "Kết nối đọc ảnh đang bận — ảnh bạn chọn vẫn còn nguyên. Bấm Thử lại, hoặc bấm Nhập số tiền thay thế để tự điền 3 ô số và tính ngay.";
     default:
-      return "Kết nối tạm gián đoạn — dữ liệu của bạn vẫn còn nguyên. Hãy bấm Thử lại nhé.";
+      return "Kết nối tạm gián đoạn — dữ liệu của bạn vẫn còn nguyên. Hãy thử lại hoặc bấm Nhập số tiền thay thế nhé.";
   }
 }
