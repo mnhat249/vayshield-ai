@@ -1328,6 +1328,177 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
       security:
       - SandboxSession: []
+  /api/v1/journey/bootstrap:
+    get:
+      tags:
+      - journey-ux
+      summary: Khởi động nhanh không gian người mới (chế độ hệ thống + 3 mẫu thực tế 1 chạm)
+      operationId: journeyBootstrap
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JourneyBootstrapResponse'
+        '422':
+          description: Dữ liệu không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Vượt giới hạn tần suất / ngân sách
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Lỗi nội bộ (JSON, không bao giờ HTML — EC-OPS23)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/journey/state:
+    get:
+      tags:
+      - journey-ux
+      summary: Khôi phục trạng thái Khiên 24h & Người thân đã ghép cho thiết bị hiện tại
+      operationId: journeyState
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JourneyStateResponse'
+        '401':
+          description: Thiếu/sai xác thực
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Dữ liệu không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Vượt giới hạn tần suất / ngân sách
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Lỗi nội bộ (JSON, không bao giờ HTML — EC-OPS23)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - DeviceSignature: []
+      - SandboxSession: []
+  /api/v1/journey/try-sample/{sample_id}:
+    post:
+      tags:
+      - journey-ux
+      summary: Chạy thử mẫu hợp đồng thực tế qua hạt nhân toán tài chính thật (SSE 5 pha, < 300ms)
+      operationId: journeyTrySample
+      parameters:
+      - name: sample_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Sample Id
+      requestBody:
+        content:
+          application/json:
+            schema:
+              anyOf:
+              - $ref: '#/components/schemas/TrySampleRequest'
+              - type: 'null'
+              title: Body
+      responses:
+        '200':
+          description: Luồng SSE 5 pha chạy thật trên mẫu hợp đồng chuẩn (0 LLM, < 300ms).
+          content:
+            text/event-stream:
+              schema:
+                type: string
+          headers:
+            X-Accel-Buffering:
+              schema:
+                type: string
+                enum:
+                - 'no'
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-cache, no-transform
+        '404':
+          description: Không tìm thấy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Dữ liệu không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Vượt giới hạn tần suất / ngân sách
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Lỗi nội bộ (JSON, không bao giờ HTML — EC-OPS23)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/v1/journey/quick-calculate:
+    post:
+      tags:
+      - journey-ux
+      summary: Tính nhanh lãi suất thật & phán quyết 0-LLM từ 3 con số người mới nhập tay (< 20ms)
+      operationId: journeyQuickCalculate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuickCalculateRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerdictSummary'
+        '422':
+          description: Dữ liệu không hợp lệ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Vượt giới hạn tần suất / ngân sách
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Lỗi nội bộ (JSON, không bao giờ HTML — EC-OPS23)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /healthz:
     get:
       tags:
@@ -1367,6 +1538,30 @@ paths:
       x-websocket-protocol: contracts/ws-protocol.json
 components:
   schemas:
+    ActiveShieldSnapshot:
+      properties:
+        armed:
+          type: boolean
+          title: Armed
+          default: false
+        hsm_state:
+          type: string
+          title: Hsm State
+          default: S0_IDLE
+        fiber_key:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Fiber Key
+        expires_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Expires At
+      type: object
+      title: ActiveShieldSnapshot
+      description: Trạng thái Khiên 24h hiện hành của thiết bị.
     AmountBucketTier:
       type: string
       enum:
@@ -1907,6 +2102,24 @@ components:
             type: array
           - type: 'null'
           title: Details
+        user_title_vi:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: User Title Vi
+          description: Tiêu đề ngắn dễ hiểu dành cho người mới
+        user_action_vi:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: User Action Vi
+          description: Hướng dẫn 1 câu hành động tiếp theo
+        recovery_action:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Recovery Action
+          description: Mã nút giải cứu gợi ý cho giao diện
       type: object
       required:
       - code
@@ -2296,6 +2509,62 @@ components:
       - S9_GOLDEN_HOUR_TRIAGE
       title: HsmState
       description: 10 trạng thái HSM (File 2 §2.1).
+    JourneyBootstrapResponse:
+      properties:
+        storage_mode:
+          type: string
+          enum:
+          - redis
+          - local_memory
+          - unconfigured
+          title: Storage Mode
+        vision_mode:
+          type: string
+          enum:
+          - gemini
+          - deterministic_local
+          title: Vision Mode
+        server_ready:
+          type: boolean
+          title: Server Ready
+        quick_samples:
+          items:
+            $ref: '#/components/schemas/QuickSampleCard'
+          type: array
+          title: Quick Samples
+      type: object
+      required:
+      - storage_mode
+      - vision_mode
+      - server_ready
+      - quick_samples
+      title: JourneyBootstrapResponse
+      description: Phản hồi khởi động 1 chạm giúp màn hình chính hiển thị tức thì không có ngõ cụt.
+    JourneyStateResponse:
+      properties:
+        device_id:
+          type: string
+          format: uuid
+          title: Device Id
+        storage_mode:
+          type: string
+          enum:
+          - redis
+          - local_memory
+          - unconfigured
+          title: Storage Mode
+        active_shield:
+          $ref: '#/components/schemas/ActiveShieldSnapshot'
+        linked_guardian:
+          $ref: '#/components/schemas/LinkedGuardianSnapshot'
+      type: object
+      required:
+      - device_id
+      - storage_mode
+      - active_shield
+      - linked_guardian
+      title: JourneyStateResponse
+      description: Đồng bộ lại mạch bảo vệ khi người dùng tải lại trang hoặc quay lại ứng dụng.
     KernelSignal:
       type: string
       enum:
@@ -2317,6 +2586,26 @@ components:
       - BNPL_WALLET_PROVIDER
       - UNLICENSED_OR_UNKNOWN
       title: LegalCategory
+    LinkedGuardianSnapshot:
+      properties:
+        linked:
+          type: boolean
+          title: Linked
+          default: false
+        guardian_alias:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Guardian Alias
+        link_id:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: Link Id
+      type: object
+      title: LinkedGuardianSnapshot
+      description: Trạng thái ghép đôi Người thân (Zero-Amount).
     LoanProductType:
       type: string
       enum:
@@ -2895,6 +3184,98 @@ components:
       title: ProofOfWork
       description: 'Hashcash: sha256(public_key_spki_b64 + '':'' + timestamp + '':'' + nonce) có đủ bit
         0 đầu.'
+    QuickCalculateRequest:
+      properties:
+        nominal_principal_vnd:
+          type: integer
+          maximum: 10000000000.0
+          minimum: 100000.0
+          title: Nominal Principal Vnd
+        net_disbursed_vnd:
+          type: integer
+          maximum: 10000000000.0
+          minimum: 100000.0
+          title: Net Disbursed Vnd
+        total_repayment_vnd:
+          type: integer
+          maximum: 20000000000.0
+          minimum: 100000.0
+          title: Total Repayment Vnd
+        tenure_days:
+          type: integer
+          maximum: 3650.0
+          minimum: 1.0
+          title: Tenure Days
+        daily_wage_vnd:
+          type: integer
+          maximum: 50000000.0
+          minimum: 50000.0
+          title: Daily Wage Vnd
+          default: 350000
+        claimed_lender_name:
+          anyOf:
+          - type: string
+            maxLength: 120
+          - type: 'null'
+          title: Claimed Lender Name
+        upfront_fee_demanded:
+          type: boolean
+          title: Upfront Fee Demanded
+          default: false
+        upfront_fee_amount_vnd:
+          anyOf:
+          - type: integer
+            maximum: 1000000000.0
+            minimum: 0.0
+          - type: 'null'
+          title: Upfront Fee Amount Vnd
+      type: object
+      required:
+      - nominal_principal_vnd
+      - net_disbursed_vnd
+      - total_repayment_vnd
+      - tenure_days
+      title: QuickCalculateRequest
+      description: Tính nhanh lãi thật 0-LLM cho người mới chưa có ảnh hợp đồng hoặc muốn sửa 3 ô trực
+        tiếp.
+    QuickSampleCard:
+      properties:
+        sample_id:
+          type: string
+          title: Sample Id
+        badge_vi:
+          type: string
+          title: Badge Vi
+        tone:
+          type: string
+          enum:
+          - red
+          - orange
+          - green
+          title: Tone
+        title_vi:
+          type: string
+          title: Title Vi
+        subtitle_vi:
+          type: string
+          title: Subtitle Vi
+        highlight_metric_vi:
+          type: string
+          title: Highlight Metric Vi
+        claimed_lender:
+          type: string
+          title: Claimed Lender
+      type: object
+      required:
+      - sample_id
+      - badge_vi
+      - tone
+      - title_vi
+      - subtitle_vi
+      - highlight_metric_vi
+      - claimed_lender
+      title: QuickSampleCard
+      description: Một kịch bản hợp đồng thực tế cho phép người mới trải nghiệm 1 chạm.
     RealtimeRole:
       type: string
       enum:
@@ -3459,6 +3840,17 @@ components:
       - SANDBOX_SIM
       title: TriggerOrigin
       description: Nguồn kích hoạt phiên bảo vệ (File 4 §2.2 protection_sessions.trigger_origin).
+    TrySampleRequest:
+      properties:
+        daily_wage_vnd:
+          type: integer
+          maximum: 50000000.0
+          minimum: 50000.0
+          title: Daily Wage Vnd
+          default: 350000
+      type: object
+      title: TrySampleRequest
+      description: Tham số nhẹ khi người dùng bấm thử 1 mẫu hợp đồng thực tế.
     TtsRequest:
       properties:
         text_vi:

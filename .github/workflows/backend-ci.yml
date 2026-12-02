@@ -98,7 +98,7 @@ jobs:
             | grep -qx f
 
       - name: Contract khớp code (SSE/WS sinh từ core)
-        run: uv run python -m app.core.contract_export --check || echo "::warning::openapi.yaml khác bản sinh (chỉ summary/description?) — test cấu trúc sẽ quyết định"
+        run: uv run python -m app.core.contract_export --check
 
       - name: Ruff lint
         run: uv run ruff check .

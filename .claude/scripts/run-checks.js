@@ -18,6 +18,14 @@ const pkg = (dir) => {
   }
 };
 
+// Android: ưu tiên gradlew(.bat); không có thì dùng `gradle` trên PATH; không có cả hai → null (SKIPPED).
+const onPath = (bin) => spawnSync(isWin ? "where" : "which", [bin], { stdio: "ignore", shell: isWin }).status === 0;
+const androidCmd = () => {
+  if (has("android-app/gradlew") || has("android-app/gradlew.bat")) return isWin ? "gradlew.bat" : "./gradlew";
+  if (onPath("gradle")) return "gradle";
+  return null;
+};
+
 const stacks = {
   backend: {
     present: () => has("backend") && (has("backend/pyproject.toml") || has("backend/requirements.txt")),
@@ -34,17 +42,18 @@ const stacks = {
     typecheck: () => (pkg("web-portal").typecheck ? [["npm", ["run", "typecheck"]]] : [["npx", ["tsc", "--noEmit"]]]),
   },
   android: {
-    present: () => has("android-app/gradlew") || has("android-app/gradlew.bat"),
+    present: () => androidCmd() !== null,
     dir: "android-app",
-    test: [[isWin ? "gradlew.bat" : "./gradlew", ["testDebugUnitTest"]]],
-    lint: [[isWin ? "gradlew.bat" : "./gradlew", ["lint"]]],
-    typecheck: [[isWin ? "gradlew.bat" : "./gradlew", ["compileDebugKotlin"]]],
+    test: () => [[androidCmd(), ["testDebugUnitTest"]]],
+    lint: () => [[androidCmd(), ["lint"]]],
+    typecheck: () => [[androidCmd(), ["compileDebugKotlin"]]],
   },
 };
 
 const kinds = kind === "all" ? ["lint", "typecheck", "test"] : [kind];
 const names = target === "all" ? Object.keys(stacks) : [target];
 const results = [];
+let androidMissing = false;
 
 for (const name of names) {
   const s = stacks[name];
@@ -53,6 +62,12 @@ for (const name of names) {
     process.exit(1);
   }
   if (!s.present()) {
+    if (name === "android" && has("android-app")) {
+      console.warn("android: SKIPPED (thiếu gradlew và gradle trên PATH)");
+      results.push([name, "-", "SKIPPED (thiếu gradlew/gradle)"]);
+      if (target === "android") androidMissing = true; // gọi tường minh → fail
+      continue;
+    }
     results.push([name, "-", "SKIP (chưa có code)"]);
     continue;
   }
@@ -73,4 +88,4 @@ for (const name of names) {
 
 console.log("\n=== TÓM TẮT ===");
 for (const [n, k, st] of results) console.log(`${st.padEnd(28)} ${n.padEnd(8)} ${k}`);
-process.exit(results.some(([, , st]) => st.startsWith("FAIL") || st.startsWith("ERROR")) ? 1 : 0);
+process.exit(androidMissing || results.some(([, , st]) => st.startsWith("FAIL") || st.startsWith("ERROR")) ? 1 : 0);
