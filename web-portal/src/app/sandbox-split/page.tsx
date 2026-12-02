@@ -10,6 +10,7 @@ import {
   ResizablePanel,
   ResizablePanelGroup,
 } from "@/components/ui/resizable";
+import { BORROWER_EMBED_SRC } from "@/features/borrower/home-redirect";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 /**
@@ -49,7 +50,7 @@ export default function SandboxSplitViewPage() {
               </div>
               <iframe
                 title="Giao diện Người đi vay VayShield"
-                src="/?sandbox=1"
+                src={BORROWER_EMBED_SRC}
                 className="h-full w-full border-0 bg-background"
               />
             </div>
@@ -104,7 +105,7 @@ export default function SandboxSplitViewPage() {
           <TabsContent value="borrower" className="m-0 min-h-0 flex-1">
             <iframe
               title="Người đi vay"
-              src="/?sandbox=1"
+              src={BORROWER_EMBED_SRC}
               className="h-full w-full border-0 bg-background"
             />
           </TabsContent>

@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AuditWorkbench } from "@/features/audit/audit-workbench";
+import { resolveHomeRedirect } from "@/features/borrower/home-redirect";
 import { BorrowerShell } from "@/features/borrower/borrower-shell";
 
 function BorrowerHomeInner() {
@@ -13,11 +14,8 @@ function BorrowerHomeInner() {
 
   // Tương thích ngược với các link cũ ?tab=shield hoặc ?sandbox=1
   useEffect(() => {
-    if (searchParams.get("tab") === "shield") {
-      router.replace("/shield");
-    } else if (searchParams.get("sandbox") === "1") {
-      router.replace("/demo");
-    }
+    const target = resolveHomeRedirect(searchParams);
+    if (target) router.replace(target);
   }, [router, searchParams]);
 
   return (

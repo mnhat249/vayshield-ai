@@ -24,6 +24,7 @@ import { useVietnameseVoice } from "@/hooks/useVietnameseVoice";
 import type { BorrowerAuthOptions } from "@/lib/api-client";
 import { useVayShieldStore } from "@/stores/useVayShieldStore";
 import { cn } from "@/lib/utils";
+import { ROLE_LINKS } from "./role-links";
 
 interface BorrowerShellProps {
   children: React.ReactNode;
@@ -96,11 +97,7 @@ export function BorrowerShell({ children, hasCompletedAudit = false }: BorrowerS
     { href: "/triage", label: "Cấp cứu 60 phút", shortLabel: "Cấp cứu", icon: FirstAidKit },
   ];
 
-  const roleLinks = [
-    { href: "/workspace", title: "Fraud Ops Studio", desc: "Đồ thị giao dịch và trợ lý điều tra cho ngân hàng" },
-    { href: "/demo", title: "Cổng trình diễn giám khảo", desc: "Kịch bản Sandbox 3 bước, cô lập an toàn" },
-    { href: "/guardian", title: "Cổng người thân", desc: "Nhập mã 6 ký tự để gửi thẻ giải cứu" },
-  ];
+  const roleLinks = ROLE_LINKS;
 
   return (
     <div className="min-h-dvh bg-background pb-24 lg:pb-12">
@@ -144,7 +141,6 @@ export function BorrowerShell({ children, hasCompletedAudit = false }: BorrowerS
             <Button
               variant="ghost"
               size="sm"
-              className="hidden sm:inline-flex"
               aria-expanded={roleMenuOpen}
               onClick={() => setRoleMenuOpen((v) => !v)}
             >

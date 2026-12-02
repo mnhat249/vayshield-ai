@@ -132,3 +132,32 @@ describe("design guard (web-portal/DESIGN.md)", () => {
     expectNone(scan([/whileHover/, /whileTap/]));
   });
 });
+
+describe("WCAG 1.4.11 non-text contrast", () => {
+  const css = fs.readFileSync(path.join(ROOT, "src/app/globals.css"), "utf8");
+  const lum = (hex: string) => {
+    const c = [1, 3, 5]
+      .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const ratio = (a: string, b: string) => {
+    const [x, y] = [lum(a), lum(b)];
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+  const token = (block: RegExp, name: string) => {
+    const m = css.match(block);
+    const v = m?.[0].match(new RegExp(`--${name}:\\s*(#[0-9A-Fa-f]{6})`));
+    if (!v) throw new Error(`missing --${name}`);
+    return v[1];
+  };
+
+  it("WCAG 1.4.11: viền input (light) >= 3:1 so với nền card", () => {
+    const b = /:root \{[\s\S]*?\n\}/;
+    expect(ratio(token(b, "input"), token(b, "card"))).toBeGreaterThanOrEqual(3);
+  });
+  it("WCAG 1.4.11: viền input (.ops-dark) >= 3:1 so với nền card", () => {
+    const b = /\.ops-dark,\s*\.dark \{[\s\S]*?\n\}/;
+    expect(ratio(token(b, "input"), token(b, "card"))).toBeGreaterThanOrEqual(3);
+  });
+});
