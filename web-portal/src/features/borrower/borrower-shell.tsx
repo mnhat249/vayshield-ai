@@ -1,19 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion } from "motion/react";
 import {
-  Buildings,
+  CaretDown,
   FirstAidKit,
-  Flask,
   GearSix,
   MagnifyingGlass,
   ShieldCheck,
   X,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { JourneyRail } from "@/components/craft/journey-rail";
 import { PrivacySettingsDrawer } from "@/components/v0-blocks/onboarding-sheet";
 import { ShieldInterceptionModal } from "@/components/v0-blocks/shield-interception-modal";
@@ -30,15 +31,34 @@ interface BorrowerShellProps {
 }
 
 /**
- * Khung giao diện chính của Người vay (B2C) — giấy ấm #F8F6F1, Xanh Rừng #0B4F4A.
- * - KHÔNG có Modal chặn mở đầu, KHÔNG có nút "Dùng thử" gây hiểu lầm.
- * - Desktop: 2 cột dẫn đường (Vùng thao tác + Bản đồ 4 Bước Bảo Vệ).
- * - Mobile: Thanh đáy 3 nút 56px dễ bấm bằng ngón cái.
+ * Khung giao diện của Người vay (B2C).
+ * - Desktop: thanh trên + cột chính + cột lộ trình 288px.
+ * - Mobile: thanh đáy 3 mục.
  */
 export function BorrowerShell({ children, hasCompletedAudit = false }: BorrowerShellProps) {
   const pathname = usePathname();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const roleMenuRef = useRef<HTMLDivElement | null>(null);
+
+  // Đóng menu "Dành cho tổ chức" khi nhấn Escape hoặc bấm ra ngoài
+  useEffect(() => {
+    if (!roleMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setRoleMenuOpen(false);
+    };
+    const onPointer = (e: MouseEvent) => {
+      if (roleMenuRef.current && !roleMenuRef.current.contains(e.target as Node)) {
+        setRoleMenuOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onPointer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onPointer);
+    };
+  }, [roleMenuOpen]);
 
   const bootstrap = useJourneyBootstrap();
   const dailyWageVnd = useVayShieldStore((s) => s.dailyWageVnd);
@@ -76,174 +96,115 @@ export function BorrowerShell({ children, hasCompletedAudit = false }: BorrowerS
     { href: "/triage", label: "Cấp cứu 60 phút", shortLabel: "Cấp cứu", icon: FirstAidKit },
   ];
 
+  const roleLinks = [
+    { href: "/workspace", title: "Fraud Ops Studio", desc: "Đồ thị giao dịch và trợ lý điều tra cho ngân hàng" },
+    { href: "/demo", title: "Cổng trình diễn giám khảo", desc: "Kịch bản Sandbox 3 bước, cô lập an toàn" },
+    { href: "/guardian", title: "Cổng người thân", desc: "Nhập mã 6 ký tự để gửi thẻ giải cứu" },
+  ];
+
   return (
     <div className="min-h-dvh bg-background pb-24 lg:pb-12">
-      {/* TopBar thanh lịch kiểu Wise / Mercury */}
-      <header className="sticky top-0 z-30 border-b border-border bg-[#F8F6F1]/92 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex size-10 items-center justify-center rounded-xl bg-[#0B4F4A] text-white shadow-xs">
-              <ShieldCheck size={24} weight="duotone" />
+      <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur">
+        <div className="mx-auto flex h-14 max-w-5xl items-stretch justify-between gap-3 px-4 sm:px-6">
+          <Link href="/" className="flex items-center gap-2">
+            <span className="flex size-7 items-center justify-center rounded-md bg-primary text-primary-foreground">
+              <ShieldCheck size={18} weight="regular" />
             </span>
-            <div>
-              <p className="text-base font-extrabold tracking-tight text-foreground leading-none">
-                VayShield
-              </p>
-              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] font-semibold text-muted-foreground">
-                <span
-                  className={cn(
-                    "size-1.5 rounded-full",
-                    isShieldArmed ? "bg-[#157F5C]" : "bg-[#0B4F4A]/50"
-                  )}
-                />
-                {isShieldArmed ? "Khiên 24h đang bật" : "Trợ lý an toàn vay"}
-              </p>
-            </div>
+            <span className="type-heading text-foreground">VayShield</span>
           </Link>
 
-          {/* Thanh điều hướng Desktop */}
-          <nav
-            aria-label="Điều hướng chính"
-            className="hidden md:flex items-center gap-1 rounded-2xl border border-border bg-white/80 p-1"
-          >
+          <nav aria-label="Điều hướng chính" className="hidden items-stretch gap-6 md:flex">
             {navItems.map((item) => {
               const active = pathname === item.href;
-              const Icon = item.icon;
               return (
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={active ? "page" : undefined}
                   className={cn(
-                    "relative flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-bold transition-colors",
-                    active
-                      ? "text-white"
-                      : "text-muted-foreground hover:text-foreground"
+                    "relative flex items-center text-sm font-medium transition-colors",
+                    active ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                   )}
                 >
+                  {item.label}
                   {active && (
-                    <motion.span
-                      layoutId="borrower-nav-pill"
-                      transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 rounded-xl bg-[#0B4F4A]"
-                    />
-                  )}
-                  <Icon
-                    size={18}
-                    weight={active ? "fill" : "duotone"}
-                    className="relative z-10"
-                  />
-                  <span className="relative z-10">{item.label}</span>
-                  {item.href === "/shield" && isShieldArmed && !active && (
-                    <span className="relative z-10 size-2 rounded-full bg-[#157F5C]" />
+                    <span className="absolute inset-x-0 bottom-0 h-0.5 bg-primary" aria-hidden="true" />
                   )}
                 </Link>
               );
             })}
+            {isShieldArmed && (
+              <span className="flex items-center">
+                <Badge variant="safe">Khiên 24h đang bật</Badge>
+              </span>
+            )}
           </nav>
 
-          {/* Nút phụ gọn gàng bên phải: Chuyển vai trò (Ngân hàng / Giám khảo) + Cài đặt */}
-          <div className="relative flex items-center gap-1.5">
-            <button
-              type="button"
+          <div ref={roleMenuRef} className="relative flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="hidden sm:inline-flex"
+              aria-expanded={roleMenuOpen}
               onClick={() => setRoleMenuOpen((v) => !v)}
-              className="hidden sm:inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-white px-3 text-xs font-bold text-muted-foreground transition-colors hover:border-[#0B4F4A]/40 hover:text-foreground"
             >
-              <Buildings size={16} weight="duotone" className="text-[#0B4F4A]" />
-              Cổng Ngân hàng
-            </button>
+              Dành cho tổ chức
+              <CaretDown size={14} weight="regular" />
+            </Button>
 
             {roleMenuOpen && (
-              <div className="absolute right-0 top-12 z-40 w-64 rounded-2xl border border-border bg-card p-2 shadow-xl">
-                <p className="px-2.5 py-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Không gian chuyên môn riêng
-                </p>
-                <Link
-                  href="/workspace"
-                  onClick={() => setRoleMenuOpen(false)}
-                  className="flex items-start gap-2.5 rounded-xl p-2.5 text-left transition-colors hover:bg-secondary"
-                >
-                  <Buildings size={18} weight="duotone" className="mt-0.5 text-[#0B4F4A]" />
-                  <div>
-                    <p className="text-sm font-bold text-foreground">Fraud Ops Studio</p>
-                    <p className="text-xs text-muted-foreground">
-                      Đồ thị Pre-SIMO & SIMO Copilot cho ngân hàng
-                    </p>
-                  </div>
-                </Link>
-                <Link
-                  href="/demo"
-                  onClick={() => setRoleMenuOpen(false)}
-                  className="flex items-start gap-2.5 rounded-xl p-2.5 text-left transition-colors hover:bg-secondary"
-                >
-                  <Flask size={18} weight="duotone" className="mt-0.5 text-[#B45309]" />
-                  <div>
-                    <p className="text-sm font-bold text-foreground">Cổng Trình Diễn Giám Khảo</p>
-                    <p className="text-xs text-muted-foreground">
-                      Kịch bản Sandbox 3 bước cô lập an toàn
-                    </p>
-                  </div>
-                </Link>
-                <Link
-                  href="/guardian"
-                  onClick={() => setRoleMenuOpen(false)}
-                  className="flex items-start gap-2.5 rounded-xl p-2.5 text-left transition-colors hover:bg-secondary"
-                >
-                  <ShieldCheck size={18} weight="duotone" className="mt-0.5 text-[#157F5C]" />
-                  <div>
-                    <p className="text-sm font-bold text-foreground">Cổng Người Thân (/guardian)</p>
-                    <p className="text-xs text-muted-foreground">
-                      Nhập mã 6 ký tự & bắn Thẻ Giải Cứu 2 chiều
-                    </p>
-                  </div>
-                </Link>
+              <div className="absolute right-0 top-12 z-40 w-72 rounded-lg border border-border bg-popover p-1 shadow-lg">
+                {roleLinks.map((link) => (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    onClick={() => setRoleMenuOpen(false)}
+                    className="block rounded-md px-3 py-2 text-left transition-colors hover:bg-muted"
+                  >
+                    <p className="text-sm font-medium text-foreground">{link.title}</p>
+                    <p className="text-xs text-muted-foreground">{link.desc}</p>
+                  </Link>
+                ))}
               </div>
             )}
 
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon"
               aria-label="Mở cài đặt quyền riêng tư"
               onClick={() => setSettingsOpen(true)}
-              className="flex size-10 items-center justify-center rounded-xl border border-border bg-white text-foreground transition-colors hover:bg-secondary"
             >
-              <GearSix size={20} weight="duotone" />
-            </button>
+              <GearSix size={20} weight="regular" />
+            </Button>
           </div>
         </div>
       </header>
 
-      {/* Biểu ngữ xanh lớn nhất khi Người thân bắn Thẻ Giải Cứu 2 chiều */}
+      {/* Thẻ giải cứu do người thân gửi tới */}
       {incomingRescueCard && (
-        <div className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
-          <div className="flex items-start justify-between gap-3 rounded-2xl border-2 border-[#157F5C] bg-[#ECF8F3] p-4 shadow-md">
-            <div className="flex items-start gap-3">
-              <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[#157F5C] text-white">
-                <ShieldCheck size={24} weight="fill" />
-              </div>
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#157F5C]">
-                  Thẻ Giải Cứu Khẩn Từ Gia Đình
-                </p>
-                <p className="mt-0.5 text-base font-extrabold text-foreground">
-                  {incomingRescueCard.guardian_alias}: &ldquo;{incomingRescueCard.message_vi}&rdquo;
-                </p>
-              </div>
+        <div className="mx-auto max-w-5xl px-4 pt-4 sm:px-6">
+          <Alert variant="safe" className="flex items-start justify-between gap-3 px-4 py-3">
+            <div>
+              <p className="text-xs font-medium text-safe">Tin nhắn khẩn từ gia đình</p>
+              <p className="mt-0.5 text-base font-semibold text-foreground">
+                {incomingRescueCard.guardian_alias}: &ldquo;{incomingRescueCard.message_vi}&rdquo;
+              </p>
             </div>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="icon-sm"
               aria-label="Ẩn thẻ giải cứu"
               onClick={() => setIncomingRescueCard(null)}
-              className="rounded-lg p-1.5 text-[#157F5C] hover:bg-[#157F5C]/10"
             >
-              <X size={18} weight="bold" />
-            </button>
-          </div>
+              <X size={16} weight="bold" />
+            </Button>
+          </Alert>
         </div>
       )}
 
-      {/* Bố cục 2 cột dẫn đường Desktop + 1 cột gọn Mobile */}
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_336px] lg:items-start">
-          <main id="main-content" className="min-w-0 space-y-5">
+      <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_288px] lg:items-start">
+          <main id="main-content" className="min-w-0 space-y-8 lg:space-y-10">
             {children}
           </main>
 
@@ -256,12 +217,11 @@ export function BorrowerShell({ children, hasCompletedAudit = false }: BorrowerS
         </div>
       </div>
 
-      {/* Thanh điều hướng đáy Mobile (3 nút lớn 56px, Phosphor Duotone) */}
       <nav
         aria-label="Điều hướng di động"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-3 py-2 backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-3 gap-1.5">
+        <div className="mx-auto grid max-w-md grid-cols-3">
           {navItems.map((item) => {
             const active = pathname === item.href;
             const Icon = item.icon;
@@ -269,14 +229,16 @@ export function BorrowerShell({ children, hasCompletedAudit = false }: BorrowerS
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex h-14 flex-col items-center justify-center gap-0.5 rounded-xl text-xs font-bold transition-colors",
-                  active
-                    ? "bg-[#0B4F4A] text-white shadow-xs"
-                    : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  "relative flex h-16 flex-col items-center justify-center gap-1 text-xs font-medium transition-colors",
+                  active ? "text-primary" : "text-muted-foreground hover:text-foreground"
                 )}
               >
-                <Icon size={22} weight={active ? "fill" : "duotone"} />
+                {active && (
+                  <span className="absolute inset-x-4 top-0 h-0.5 bg-primary" aria-hidden="true" />
+                )}
+                <Icon size={20} weight="regular" />
                 <span>{item.shortLabel}</span>
               </Link>
             );
@@ -284,7 +246,6 @@ export function BorrowerShell({ children, hasCompletedAudit = false }: BorrowerS
         </div>
       </nav>
 
-      {/* Ngăn kéo Quyền riêng tư & Khóa Bình Tĩnh (chỉ mở khi người dùng chủ động bấm) */}
       <PrivacySettingsDrawer open={settingsOpen} onOpenChange={setSettingsOpen} />
       <ShieldInterceptionModal auth={auth} onSpeak={speak} />
     </div>

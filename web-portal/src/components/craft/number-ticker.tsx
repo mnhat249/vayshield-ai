@@ -1,6 +1,7 @@
 "use client";
 
 import NumberFlow from "@number-flow/react";
+import { useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
 
 interface NumberTickerProps {
@@ -12,8 +13,8 @@ interface NumberTickerProps {
 }
 
 /**
- * Con số lăn cơ học mượt như Apple Wallet / Wise (dựa trên barvian/number-flow).
- * Dùng cho tiền VND, % APR thật, số ngày công và đồng hồ đếm ngược bình tĩnh.
+ * Con số lăn khi giá trị đổi (dựa trên barvian/number-flow).
+ * Khi người dùng bật "giảm chuyển động" thì hiển thị thẳng giá trị cuối.
  */
 export function NumberTicker({
   value,
@@ -22,7 +23,22 @@ export function NumberTicker({
   decimals = 0,
   className,
 }: NumberTickerProps) {
+  const reduceMotion = useReducedMotion();
   const safeValue = Number.isFinite(value) ? value : 0;
+
+  if (reduceMotion) {
+    const formatted = new Intl.NumberFormat("vi-VN", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    }).format(safeValue);
+    return (
+      <span className={cn("inline-flex items-baseline tabular-nums", className)}>
+        {prefix}
+        {formatted}
+        {suffix}
+      </span>
+    );
+  }
 
   return (
     <NumberFlow
@@ -34,7 +50,7 @@ export function NumberTicker({
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals,
       }}
-      className={cn("tabular-nums-mono inline-flex items-baseline", className)}
+      className={cn("inline-flex items-baseline tabular-nums", className)}
     />
   );
 }

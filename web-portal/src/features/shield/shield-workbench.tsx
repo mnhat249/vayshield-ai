@@ -3,33 +3,20 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import QRCode from "qrcode";
-import { motion } from "motion/react";
-import {
-  ArrowSquareOut,
-  CheckCircle,
-  Copy,
-  EyeSlash,
-  LockKey,
-  ShieldCheck,
-  ShieldWarning,
-  SpinnerGap,
-  Trash,
-  UsersThree,
-} from "@phosphor-icons/react";
+import { ArrowSquareOut, Copy, SpinnerGap, Trash } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import {
   armShield24h,
   initFamilyPairing,
   type BorrowerAuthOptions,
 } from "@/lib/api-client";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useVayShieldStore } from "@/stores/useVayShieldStore";
-import { cn } from "@/lib/utils";
 
-/**
- * Chặng 3: Khiên Bảo Vệ 24h & Mời Người Thân (Zero-Amount).
- * - Bật Khiên 1 chạm mượt mà (không còn lỗi Redis 503 nhờ StateBackend Phase U1).
- * - Hiển thị minh họa rõ ràng cam kết Không lộ số tiền với người thân.
- */
+/** Khiên 24h: bật bảo vệ sau giải ngân và mời người thân (không lộ số tiền vay). */
 export function ShieldWorkbench() {
   const dailyWageVnd = useVayShieldStore((s) => s.dailyWageVnd);
   const consents = useVayShieldStore((s) => s.consents);
@@ -67,7 +54,6 @@ export function ShieldWorkbench() {
       width: 240,
       margin: 2,
       errorCorrectionLevel: "M",
-      color: { dark: "#0B4F4A", light: "#FFFFFF" },
     })
       .then((url) => setQrDataUrl(url))
       .catch(() => setQrDataUrl(null));
@@ -96,7 +82,7 @@ export function ShieldWorkbench() {
         expiresAt: res.shield_expires_at,
         hsmState: res.hsm_state,
       });
-      toast.success("Đã bật Khiên Bảo Vệ 24 Giờ thành công!");
+      toast.success("Đã bật Khiên 24h.");
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Chưa bật được Khiên 24h, vui lòng thử lại."
@@ -109,7 +95,7 @@ export function ShieldWorkbench() {
   const handleCreatePairCode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!guardianAlias.trim()) {
-      toast.error("Vui lòng nhập tên gọi người thân (VD: Con trai, Chị gái).");
+      toast.error("Hãy nhập tên gọi người thân, ví dụ: Con trai, Chị gái.");
       return;
     }
     setIsCreatingCode(true);
@@ -131,7 +117,7 @@ export function ShieldWorkbench() {
         expiresAt: res.expires_at,
         confirmed: false,
       });
-      toast.success("Đã tạo mã 6 ký tự! Hãy gửi cho người thân trong 10 phút.");
+      toast.success("Đã tạo mã. Hãy gửi cho người thân trong 10 phút.");
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Chưa tạo được mã ghép đôi, vui lòng thử lại."
@@ -148,7 +134,7 @@ export function ShieldWorkbench() {
     const message = `Mở link này để nhận cảnh báo khẩn nếu ${linkedGuardian.borrowerDisplayLabel} gặp cuộc gọi lừa đảo (không lộ số tiền vay): ${url} — Mã 6 ký tự: ${linkedGuardian.pairingCode}`;
     try {
       await navigator.clipboard.writeText(message);
-      toast.success("Đã sao chép lời mời gửi qua Zalo / tin nhắn!");
+      toast.success("Đã sao chép lời mời.");
     } catch {
       toast.info(`Mã ghép đôi của bạn: ${linkedGuardian.pairingCode}`);
     }
@@ -164,105 +150,56 @@ export function ShieldWorkbench() {
     : null;
 
   return (
-    <div className="space-y-6">
-      {/* Tiêu đề chặng */}
-      <section className="space-y-2">
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-white px-3 py-1 text-xs font-bold text-[#0B4F4A]">
-          <ShieldCheck size={15} weight="duotone" />
-          Chặng 3 · Bảo vệ sau khi nhận giải ngân
-        </span>
-        <h1 className="text-2xl sm:text-[30px] font-extrabold tracking-tight text-foreground leading-tight">
-          Khiên Bảo Vệ 24 Giờ &amp; Người Thân Đồng Hành
-        </h1>
-        <p className="text-sm sm:text-base leading-relaxed text-muted-foreground">
-          Kẻ lừa đảo thường gọi điện giả danh nhân viên ngân hàng ngay trong 24 giờ sau khi bạn nhận
-          tiền vay để dụ chuyển ngược lại. Khiên 24h sẽ tự động bật lớp bình tĩnh 15 giây và báo
-          người thân kịp thời.
+    <div className="space-y-8 sm:space-y-10">
+      <section className="space-y-3">
+        <h1 className="type-display text-foreground">Khiên 24h</h1>
+        <p className="max-w-prose text-base text-muted-foreground">
+          Kẻ lừa đảo thường gọi giả danh ngân hàng ngay sau khi bạn nhận tiền vay để dụ chuyển
+          ngược lại. Khiên 24h nhắc bạn bình tĩnh 15 giây và báo người thân kịp thời.
         </p>
       </section>
 
-      {/* Thẻ 1: Trạng thái Khiên 24h */}
-      <motion.section
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        className={cn(
-          "surface-paper overflow-hidden rounded-3xl border-2 p-5 sm:p-6 transition-colors",
-          isShieldActive ? "border-[#B2E0CE] bg-[#ECF8F3]/45" : "border-border bg-card"
-        )}
-      >
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <div
-              className={cn(
-                "flex size-13 shrink-0 items-center justify-center rounded-2xl",
-                isShieldActive ? "bg-[#157F5C] text-white" : "bg-[#E7F3F1] text-[#0B4F4A]"
-              )}
-            >
-              <ShieldCheck size={28} weight="duotone" />
-            </div>
-            <div>
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-extrabold",
-                  isShieldActive
-                    ? "bg-[#157F5C] text-white"
-                    : "bg-[#F1EDE4] text-muted-foreground"
-                )}
-              >
-                <span
-                  className={cn(
-                    "size-1.5 rounded-full",
-                    isShieldActive ? "bg-white animate-pulse" : "bg-muted-foreground"
-                  )}
-                />
-                {isShieldActive ? "Đang bật bảo vệ 24 giờ" : "Chưa bật Khiên"}
-              </span>
-              <h2 className="mt-2 text-lg sm:text-xl font-extrabold text-foreground">
-                {isShieldActive
-                  ? "Khiên 24h đang canh gác giao dịch bất thường cho bạn"
-                  : "Bật Khiên 24h chỉ bằng 1 chạm"}
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {isShieldActive && expiresDisplay
-                  ? `Có hiệu lực liên tục tới ${expiresDisplay}. Tự động kích hoạt Khóa Bình Tĩnh 15 giây nếu có cuộc gọi lạ khi bạn mở chuyển tiền.`
-                  : "Không can thiệp mật khẩu hay giữ tiền ngân hàng — chỉ bật lớp nhắc bình tĩnh và gửi tín hiệu khẩn cho gia đình."}
-              </p>
-            </div>
-          </div>
+      <section className="space-y-4 rounded-lg border bg-card p-4 sm:p-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={isShieldActive ? "safe" : "caution"}>
+            {isShieldActive ? "Đang bảo vệ" : "Chưa bật"}
+          </Badge>
+          <p className="text-sm text-muted-foreground">
+            {isShieldActive && expiresDisplay
+              ? `Có hiệu lực tới ${expiresDisplay}`
+              : "Khiên chưa chạy"}
+          </p>
         </div>
+        <p className="max-w-prose text-base text-foreground">
+          {isShieldActive
+            ? "Nếu có cuộc gọi lạ khi bạn mở chuyển tiền, ứng dụng sẽ khóa 15 giây để bạn kịp suy nghĩ."
+            : "Khiên không giữ tiền và không hỏi mật khẩu. Nó chỉ nhắc bạn bình tĩnh và gửi tín hiệu cho người thân."}
+        </p>
 
-        <div className="mt-5 flex flex-wrap gap-2.5">
-          <button
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Button
             type="button"
+            size="lg"
             disabled={isArming}
             onClick={() => void handleArmShield()}
-            className={cn(
-              "inline-flex h-12 flex-1 sm:flex-none items-center justify-center gap-2 rounded-xl px-6 text-sm font-extrabold text-white shadow-xs transition-colors disabled:opacity-60",
-              isShieldActive
-                ? "bg-[#157F5C] hover:bg-[#11694B]"
-                : "bg-[#0B4F4A] hover:bg-[#083D39]"
-            )}
+            className="w-full sm:w-auto"
           >
             {isArming ? (
               <>
-                <SpinnerGap size={18} weight="bold" className="animate-spin" />
-                Đang bật Khiên...
+                <SpinnerGap size={20} className="animate-spin" aria-hidden="true" />
+                Đang bật...
               </>
             ) : isShieldActive ? (
-              <>
-                <CheckCircle size={18} weight="fill" />
-                Gia hạn thêm 24 giờ
-              </>
+              "Gia hạn thêm 24 giờ"
             ) : (
-              <>
-                <ShieldCheck size={20} weight="fill" />
-                Bật Khiên Bảo Vệ 24 Giờ Ngay
-              </>
+              "Bật Khiên 24h"
             )}
-          </button>
-
-          <button
+          </Button>
+          <Button
             type="button"
+            size="lg"
+            variant="outline"
+            className="w-full sm:w-auto"
             onClick={() =>
               openInterception({
                 sessionId: shieldSessionId ?? "preview-calm-session",
@@ -272,156 +209,132 @@ export function ShieldWorkbench() {
                   "Phát hiện bạn mở chuyển tiền khi đang nghe cuộc gọi lạ ngay sau khi nhận vay",
               })
             }
-            className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 text-sm font-bold text-foreground transition-colors hover:bg-secondary"
           >
-            <ShieldWarning size={18} weight="duotone" className="text-[#B45309]" />
-            Xem thử Khóa Bình Tĩnh 15s
-          </button>
+            Xem thử khóa 15 giây
+          </Button>
         </div>
-      </motion.section>
+      </section>
 
-      {/* Thẻ 2: Ghép đôi Người thân Zero-Amount */}
-      <section id="family" className="surface-paper rounded-3xl p-5 sm:p-6 space-y-5">
-        <div className="flex items-start gap-3.5 border-b border-border pb-4">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-[#E7F3F1] text-[#0B4F4A]">
-            <UsersThree size={26} weight="duotone" />
-          </div>
-          <div>
-            <h2 className="text-lg font-extrabold text-foreground">
-              Mời Người Thân Để Mắt Giúp (Tuyệt đối không lộ số tiền)
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Khi phát hiện cuộc gọi lừa đảo, người thân nhận báo động để gọi điện ngăn kịp — nhưng
-              không bao giờ thấy bạn vay bao nhiêu hay vay ở đâu.
-            </p>
-          </div>
-        </div>
-
-        {/* Minh họa trực quan Zero-Amount để người mới hoàn toàn yên tâm */}
-        <div className="rounded-2xl border border-[#B2E0CE] bg-[#ECF8F3]/60 p-4">
-          <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#157F5C]">
-            <EyeSlash size={16} weight="duotone" />
-            Tin nhắn thực tế người thân sẽ nhận được
+      <section id="family" className="space-y-6 rounded-lg border bg-card p-4 sm:p-6">
+        <div className="space-y-1">
+          <h2 className="type-title text-foreground">Mời người thân để mắt giúp</h2>
+          <p className="max-w-prose text-base text-muted-foreground">
+            Khi có cuộc gọi đáng ngờ, người thân nhận báo động để gọi ngăn kịp. Họ không thấy bạn
+            vay bao nhiêu hay vay ở đâu.
           </p>
-          <div className="mt-2 rounded-xl border border-border bg-white p-3 text-xs leading-relaxed text-foreground">
-            &ldquo;<strong>[VayShield Khẩn]</strong> {borrowerLabel || "Người thân của bạn"} đang có
-            dấu hiệu gặp cuộc gọi thúc ép chuyển tiền. Hãy gọi điện hỏi thăm ngay!{" "}
-            <span className="text-muted-foreground">(Số tiền vay: ĐÃ ẨN HOÀN TOÀN)</span>&rdquo;
-          </div>
         </div>
+
+        <dl className="divide-y text-sm">
+          <div className="space-y-1 pb-3">
+            <dt className="font-medium text-foreground">Tin nhắn người thân sẽ nhận</dt>
+            <dd className="text-muted-foreground">
+              &ldquo;[VayShield khẩn] {borrowerLabel || "Người thân của bạn"} đang có dấu hiệu gặp
+              cuộc gọi thúc ép chuyển tiền. Hãy gọi hỏi thăm ngay.&rdquo;
+            </dd>
+          </div>
+          <div className="space-y-1 pt-3">
+            <dt className="font-medium text-foreground">Số tiền vay</dt>
+            <dd className="text-muted-foreground">Được ẩn hoàn toàn.</dd>
+          </div>
+        </dl>
 
         {!linkedGuardian ? (
           <form onSubmit={handleCreatePairCode} className="space-y-4">
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <label className="space-y-1.5 text-xs font-bold text-foreground">
-                <span>Bạn muốn mời ai? (VD: Con trai, Chồng, Chị gái)</span>
-                <input
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="shield-guardian-alias">Bạn muốn mời ai?</Label>
+                <Input
+                  id="shield-guardian-alias"
                   type="text"
                   value={guardianAlias}
                   onChange={(e) => setGuardianAlias(e.target.value)}
                   maxLength={40}
                   placeholder="Con trai"
-                  className="h-12 w-full rounded-xl border border-input bg-[#FAF8F4] px-3.5 text-sm font-semibold focus:border-[#0B4F4A] focus:bg-white focus:outline-none"
+                  className="h-11"
                 />
-              </label>
-
-              <label className="space-y-1.5 text-xs font-bold text-foreground">
-                <span>Tên hiển thị của bạn trên máy người thân</span>
-                <input
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="shield-borrower-label">Tên hiện trên máy người thân</Label>
+                <Input
+                  id="shield-borrower-label"
                   type="text"
                   value={borrowerLabel}
                   onChange={(e) => setBorrowerLabel(e.target.value)}
                   maxLength={40}
                   placeholder="Mẹ"
-                  className="h-12 w-full rounded-xl border border-input bg-[#FAF8F4] px-3.5 text-sm font-semibold focus:border-[#0B4F4A] focus:bg-white focus:outline-none"
+                  className="h-11"
                 />
-              </label>
+              </div>
             </div>
 
-            <button
+            <Button
               type="submit"
+              size="lg"
               disabled={isCreatingCode}
-              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#0B4F4A] px-5 text-sm font-extrabold text-white shadow-xs transition-colors hover:bg-[#083D39] disabled:opacity-60"
+              className="w-full sm:w-auto"
             >
               {isCreatingCode ? (
                 <>
-                  <SpinnerGap size={18} weight="bold" className="animate-spin" />
-                  Đang tạo mã ghép đôi 6 ký tự...
+                  <SpinnerGap size={20} className="animate-spin" aria-hidden="true" />
+                  Đang tạo mã...
                 </>
               ) : (
-                <>
-                  <LockKey size={18} weight="duotone" />
-                  Tạo mã 6 ký tự &amp; mã QR mời người thân
-                </>
+                "Tạo mã mời người thân"
               )}
-            </button>
+            </Button>
           </form>
         ) : (
-          <div className="space-y-4 rounded-2xl border border-border bg-[#FAF8F4] p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-[#0B4F4A]">
-                  Đã tạo mã ghép đôi với {linkedGuardian.guardianAlias}
-                </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  Mã có hiệu lực 10 phút · Tối đa 3 lần nhập sai để chống dò mã
+                <h3 className="type-heading text-foreground">
+                  Mã ghép đôi với {linkedGuardian.guardianAlias}
+                </h3>
+                <p className="text-sm text-muted-foreground">
+                  Có hiệu lực 10 phút. Nhập sai 3 lần sẽ bị khóa.
                 </p>
               </div>
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="sm"
                 onClick={() => {
                   setLinkedGuardian(null);
                   toast.info("Đã hủy mã ghép đôi hiện tại.");
                 }}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-white px-3 text-xs font-bold text-[#C83E2B] hover:bg-[#FDF2F0]"
               >
-                <Trash size={14} weight="bold" />
+                <Trash size={16} aria-hidden="true" />
                 Hủy liên kết
-              </button>
+              </Button>
             </div>
 
-            <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
+            <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
               {qrDataUrl && (
-                <div className="shrink-0 rounded-2xl border border-border bg-white p-3 shadow-2xs">
+                <div className="shrink-0 rounded-md border bg-white p-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={qrDataUrl}
                     alt="Mã QR ghép đôi người thân"
-                    className="size-36 rounded-lg"
+                    className="size-36"
                   />
                 </div>
               )}
-
-              <div className="flex-1 space-y-3 text-center sm:text-left">
-                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Mã 6 ký tự gửi người thân
+              <div className="w-full flex-1 space-y-3">
+                <p className="text-xs font-medium text-muted-foreground">Mã 6 ký tự</p>
+                <p className="rounded-md bg-muted px-4 py-3 text-center font-mono type-title tracking-widest text-foreground">
+                  {linkedGuardian.pairingCode}
                 </p>
-                <div className="flex items-center justify-center sm:justify-start gap-1.5">
-                  {linkedGuardian.pairingCode.split("").map((char, idx) => (
-                    <span
-                      key={idx}
-                      className="flex h-12 w-10 items-center justify-center rounded-xl border-2 border-[#0B4F4A]/35 bg-white tabular-nums-mono text-xl font-extrabold text-[#0B4F4A]"
-                    >
-                      {char}
-                    </span>
-                  ))}
-                </div>
-
-                <div className="flex flex-wrap justify-center sm:justify-start gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => void handleCopyInviteLink()}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[#0B4F4A] px-4 text-xs font-bold text-white hover:bg-[#083D39]"
-                  >
-                    <Copy size={16} weight="duotone" />
-                    Chép lời mời gửi Zalo
-                  </button>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" onClick={() => void handleCopyInviteLink()}>
+                    <Copy size={16} aria-hidden="true" />
+                    Chép lời mời
+                  </Button>
                   <Link
                     href={`/guardian?code=${encodeURIComponent(linkedGuardian.pairingCode)}`}
-                    className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-white px-4 text-xs font-bold text-foreground hover:bg-secondary"
+                    className={buttonVariants({ variant: "outline" })}
                   >
-                    <ArrowSquareOut size={16} weight="duotone" className="text-[#0B4F4A]" />
-                    Mở thử trang Người thân
+                    <ArrowSquareOut size={16} aria-hidden="true" />
+                    Mở thử trang người thân
                   </Link>
                 </div>
               </div>

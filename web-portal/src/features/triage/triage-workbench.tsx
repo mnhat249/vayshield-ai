@@ -2,15 +2,12 @@
 
 import { useState } from "react";
 import { NumericFormat } from "react-number-format";
-import {
-  CheckCircle,
-  ClockCountdown,
-  FilePdf,
-  FirstAidKit,
-  PhoneCall,
-  SpinnerGap,
-} from "@phosphor-icons/react";
+import { CheckCircle, FilePdf, SpinnerGap } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Progress } from "@/components/ui/progress";
 import { BankCommandPicker } from "@/components/craft/bank-command-picker";
 import { NumberTicker } from "@/components/craft/number-ticker";
 import {
@@ -49,9 +46,9 @@ const SCAM_CHANNELS: ScamChannel[] = [
 ];
 
 /**
- * Chặng 4: Cấp Cứu 60 Phút Vàng (/triage):
- * - Tìm nhanh 18 ngân hàng NAPAS bằng cmdk (gõ "vcb", "mb", "tcb"...) + nút gọi 1 chạm.
- * - Kịch bản 3 câu đọc sẵn cho tổng đài viên + tạo & tải Hồ Sơ Tố Giác PDF ngay lập tức.
+ * Chặng 4: cấp cứu 60 phút (/triage):
+ * - Tìm ngân hàng NAPAS bằng cmdk + nút gọi 1 chạm.
+ * - Kịch bản 3 câu đọc sẵn cho tổng đài viên + tạo và tải hồ sơ tố giác PDF.
  */
 export function TriageWorkbench() {
   const dailyWageVnd = useVayShieldStore((s) => s.dailyWageVnd);
@@ -120,7 +117,7 @@ export function TriageWorkbench() {
       a.download = `VayShield-HoSo-CapCuu-${selectedBank.shortName}.pdf`;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success("Đã tải về Hồ Sơ Tố Giác PDF!");
+      toast.success("Đã tải về hồ sơ tố giác PDF!");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Chưa xuất được file PDF.");
     } finally {
@@ -128,227 +125,244 @@ export function TriageWorkbench() {
     }
   };
 
+  const urgencyIndicator =
+    goldenMinutesLeft <= 15
+      ? "[&_[data-slot=progress-indicator]]:bg-danger"
+      : goldenMinutesLeft <= 40
+        ? "[&_[data-slot=progress-indicator]]:bg-caution"
+        : "[&_[data-slot=progress-indicator]]:bg-safe";
+  const urgencyText =
+    goldenMinutesLeft <= 15
+      ? "text-danger"
+      : goldenMinutesLeft <= 40
+        ? "text-caution"
+        : "text-safe";
+
+  const stepNumber =
+    "flex size-7 shrink-0 items-center justify-center rounded-full border text-sm font-medium tabular-nums";
+  const fieldLabel = "block space-y-1.5 text-sm font-medium text-foreground";
+  const fieldControl =
+    "h-11 w-full rounded-md border border-input bg-card px-3 text-base tabular-nums transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:h-10 sm:text-sm";
+
   return (
-    <div className="space-y-6">
-      {/* Banner 60 Phút Vàng khẩn cấp nhưng bình tĩnh */}
-      <section className="rounded-3xl border-2 border-[#F2C3BB] bg-[#FDF2F0] p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#C83E2B] px-3 py-1 text-xs font-extrabold text-white">
-              <FirstAidKit size={15} weight="fill" />
-              Cấp Cứu 60 Phút Vàng · Bình tĩnh làm từng bước
-            </span>
-            <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-foreground leading-snug">
-              Gọi khóa tài khoản ngân hàng NGAY, sau đó tải hồ sơ tố giác
-            </h1>
-            <p className="text-sm text-foreground/80">
-              Trong 60 phút đầu tiên, khả năng ngân hàng phong tỏa tạm thời luồng tiền chuyển nhầm
-              hoặc lừa đảo là cao nhất.
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-[#F2C3BB] bg-white px-4 py-3 text-center">
-            <p className="flex items-center justify-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#C83E2B]">
-              <ClockCountdown size={15} weight="duotone" />
-              Thời gian vàng còn lại
-            </p>
-            <div className="mt-1 text-3xl font-extrabold text-[#C83E2B]">
+    <div className="space-y-8">
+      <header className="space-y-3">
+        <h1 className="type-display">Cấp cứu 60 phút</h1>
+        <p className="max-w-prose text-base text-muted-foreground">
+          Gọi khóa tài khoản ngân hàng ngay, sau đó tải hồ sơ tố giác. Trong 60 phút đầu, khả năng
+          ngân hàng phong tỏa tạm thời luồng tiền là cao nhất.
+        </p>
+        <Progress
+          value={(goldenMinutesLeft / 60) * 100}
+          className={cn("max-w-md gap-2", urgencyIndicator)}
+        >
+          <div className="flex w-full items-baseline justify-between gap-3">
+            <span className="text-sm text-muted-foreground">Thời gian vàng còn lại</span>
+            <span className={cn("type-figure", urgencyText)}>
               <NumberTicker value={goldenMinutesLeft} suffix=" phút" />
-            </div>
+            </span>
           </div>
-        </div>
-      </section>
+        </Progress>
+      </header>
 
-      {/* Bước 1: Tìm nhanh 18 ngân hàng NAPAS bằng CMDK & Gọi ngay */}
-      <section className="surface-paper rounded-3xl p-5 sm:p-6 space-y-4">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-[#0B4F4A]">
-            Bước 1 · Ưu tiên số 1
-          </p>
-          <h2 className="mt-0.5 text-lg font-extrabold text-foreground">
-            Chọn ngân hàng bạn vừa dùng để chuyển tiền
-          </h2>
-        </div>
-
-        <BankCommandPicker selectedBin={selectedBank.bin} onSelect={setSelectedBank} />
-
-        {/* Kịch bản 3 câu đọc sẵn cho người đang run */}
-        <div className="rounded-2xl border border-border bg-[#FAF8F4] p-4 space-y-2">
-          <p className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0B4F4A]">
-            <PhoneCall size={15} weight="duotone" />
-            Đọc đúng 3 câu này khi tổng đài viên bắt máy
-          </p>
-          <ol className="list-decimal space-y-1.5 pl-4 text-sm leading-relaxed text-foreground">
-            <li>
-              &ldquo;Tôi vừa bị lừa đảo chuyển khoản qua mạng cách đây{" "}
-              <strong>{minutesAgo} phút</strong>, đề nghị ngân hàng ghi nhận khẩn cấp và hỗ trợ tra
-              soát phong tỏa.&rdquo;
-            </li>
-            <li>
-              &ldquo;Tôi đề nghị <strong>khóa tạm thời thẻ / dịch vụ chuyển tiền online</strong> nếu
-              tôi đã lỡ bấm link lạ hoặc đọc mã OTP.&rdquo;
-            </li>
-            <li>
-              &ldquo;Xin cấp cho tôi <strong>mã số tiếp nhận / sao kê giao dịch</strong> để nộp cho
-              Công an phường gần nhất.&rdquo;
-            </li>
-          </ol>
-        </div>
-      </section>
-
-      {/* Bước 2: Lập & Tải Hồ Sơ Tố Giác PDF */}
-      <section className="surface-paper rounded-3xl p-5 sm:p-6 space-y-5">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-wider text-[#0B4F4A]">
-            Bước 2 · Lưu bằng chứng &amp; Trình báo Công an
-          </p>
-          <h2 className="mt-0.5 text-lg font-extrabold text-foreground">
-            Tạo nhanh Hồ Sơ Cấp Cứu PDF chuẩn trình báo
-          </h2>
-        </div>
-
-        <form onSubmit={handleGenerateDossier} className="space-y-4">
-          <div className="space-y-2">
-            <span className="text-xs font-bold text-foreground">Bạn chuyển tiền cách đây bao lâu?</span>
-            <div className="flex flex-wrap gap-2">
-              {TIME_PRESETS.map((p) => (
-                <button
-                  key={p.minutesAgo}
-                  type="button"
-                  onClick={() => setMinutesAgo(p.minutesAgo)}
-                  className={cn(
-                    "rounded-xl border px-3.5 py-2 text-xs font-bold transition-colors",
-                    minutesAgo === p.minutesAgo
-                      ? "border-[#0B4F4A] bg-[#0B4F4A] text-white"
-                      : "border-border bg-[#FAF8F4] text-foreground hover:bg-secondary"
-                  )}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-            <label className="space-y-1.5 text-xs font-bold text-foreground">
-              <span>Số tiền đã chuyển (VND)</span>
-              <NumericFormat
-                value={amountLostVnd}
-                thousandSeparator="."
-                decimalSeparator=","
-                onValueChange={(v) => setAmountLostVnd(v.floatValue ?? 0)}
-                className="h-12 w-full rounded-xl border border-input bg-[#FAF8F4] px-3.5 tabular-nums-mono text-base font-bold focus:border-[#0B4F4A] focus:bg-white focus:outline-none"
-              />
-              <span className="block text-[11px] font-medium text-muted-foreground">
-                {vndToVietnameseWords(amountLostVnd)}
-              </span>
-            </label>
-
-            <label className="space-y-1.5 text-xs font-bold text-foreground">
-              <span>Kẻ lừa đảo liên hệ qua kênh nào?</span>
-              <select
-                value={channel}
-                onChange={(e) => setChannel(e.target.value as ScamChannel)}
-                className="h-12 w-full rounded-xl border border-input bg-[#FAF8F4] px-3.5 text-sm font-semibold focus:border-[#0B4F4A] focus:bg-white focus:outline-none"
-              >
-                {SCAM_CHANNELS.map((c) => (
-                  <option key={c} value={c}>
-                    {SCAM_CHANNEL_LABELS[c]}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="space-y-1.5 text-xs font-bold text-foreground sm:col-span-2">
-              <span>Số tài khoản kẻ lừa đảo (nếu có — để in vào đơn trình báo)</span>
-              <input
-                type="text"
-                value={scammerAccount}
-                onChange={(e) => setScammerAccount(e.target.value)}
-                placeholder="VD: 1903xxxxxxx (không bắt buộc)"
-                className="h-12 w-full rounded-xl border border-input bg-[#FAF8F4] px-3.5 tabular-nums-mono text-sm font-semibold focus:border-[#0B4F4A] focus:bg-white focus:outline-none"
-              />
-            </label>
-
-            <label className="space-y-1.5 text-xs font-bold text-foreground sm:col-span-2">
-              <span>Tóm tắt ngắn điều đã xảy ra (không bắt buộc)</span>
-              <textarea
-                rows={2}
-                value={summaryNote}
-                onChange={(e) => setSummaryNote(e.target.value)}
-                placeholder="VD: Đối tượng mạo danh nhân viên vay vốn yêu cầu chuyển phí mở băng..."
-                className="w-full rounded-xl border border-input bg-[#FAF8F4] p-3 text-sm font-medium focus:border-[#0B4F4A] focus:bg-white focus:outline-none"
-              />
-            </label>
-          </div>
-
-          <div className="flex flex-col gap-2.5 sm:flex-row">
-            <button
-              type="submit"
-              disabled={isCreating}
-              className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#0B4F4A] px-5 text-sm font-extrabold text-white shadow-xs transition-colors hover:bg-[#083D39] disabled:opacity-60"
-            >
-              {isCreating ? (
-                <>
-                  <SpinnerGap size={18} weight="bold" className="animate-spin" />
-                  Đang lập hồ sơ...
-                </>
-              ) : (
-                <>
-                  <CheckCircle size={18} weight="fill" />
-                  Tạo danh sách việc cần làm &amp; Hồ sơ
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              disabled={isDownloadingPdf}
-              onClick={() => void handleDownloadPdf()}
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border-2 border-[#0B4F4A] bg-white px-5 text-sm font-extrabold text-[#0B4F4A] transition-colors hover:bg-[#E7F3F1] disabled:opacity-60"
-            >
-              {isDownloadingPdf ? (
-                <>
-                  <SpinnerGap size={18} weight="bold" className="animate-spin" />
-                  Đang tạo PDF...
-                </>
-              ) : (
-                <>
-                  <FilePdf size={20} weight="duotone" />
-                  Tải ngay Hồ Sơ PDF
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-
-        {dossier && (
-          <div className="rounded-2xl border border-[#B2E0CE] bg-[#ECF8F3] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-extrabold text-[#157F5C]">
-                Hồ sơ đã sẵn sàng · Còn {dossier.golden_hour_remaining_minutes} phút vàng · Công an{" "}
-                {dossier.police_hotline}
+      <ol className="space-y-8">
+        <li className="flex gap-4">
+          <span className={stepNumber}>1</span>
+          <div className="min-w-0 flex-1 space-y-4">
+            <div className="space-y-1">
+              <h2 className="type-heading">Chọn ngân hàng bạn vừa dùng để chuyển tiền</h2>
+              <p className="text-sm text-muted-foreground">
+                Gọi đúng số tổng đài đã đối chiếu và yêu cầu khóa tạm thời.
               </p>
-              <span className="tabular-nums-mono text-xs font-bold text-[#157F5C]">
-                #{dossier.dossier_id.slice(0, 8)}
-              </span>
             </div>
-            <ul className="space-y-1.5 text-xs font-medium text-foreground">
-              {dossier.steps_vi.map((item: string, idx: number) => (
-                <li key={idx} className="flex items-start gap-2">
-                  <CheckCircle size={15} weight="fill" className="mt-0.5 shrink-0 text-[#157F5C]" />
-                  <span>{item}</span>
+
+            <BankCommandPicker selectedBin={selectedBank.bin} onSelect={setSelectedBank} />
+
+            <div className="space-y-2">
+              <h3 className="text-sm font-medium">Đọc đúng 3 câu này khi tổng đài viên bắt máy</h3>
+              <ol className="list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-foreground">
+                <li>
+                  &ldquo;Tôi vừa bị lừa đảo chuyển khoản qua mạng cách đây{" "}
+                  <strong className="font-semibold">{minutesAgo} phút</strong>, đề nghị ngân hàng
+                  ghi nhận khẩn cấp và hỗ trợ tra soát phong tỏa.&rdquo;
                 </li>
-              ))}
-            </ul>
-            {dossier.police_report_draft_vi && (
-              <pre className="whitespace-pre-wrap rounded-xl border border-border bg-white p-3 font-sans text-xs leading-relaxed text-foreground">
-                {dossier.police_report_draft_vi}
-              </pre>
+                <li>
+                  &ldquo;Tôi đề nghị{" "}
+                  <strong className="font-semibold">
+                    khóa tạm thời thẻ / dịch vụ chuyển tiền online
+                  </strong>{" "}
+                  nếu tôi đã lỡ bấm link lạ hoặc đọc mã OTP.&rdquo;
+                </li>
+                <li>
+                  &ldquo;Xin cấp cho tôi{" "}
+                  <strong className="font-semibold">mã số tiếp nhận / sao kê giao dịch</strong> để
+                  nộp cho Công an phường gần nhất.&rdquo;
+                </li>
+              </ol>
+            </div>
+          </div>
+        </li>
+
+        <li className="flex gap-4">
+          <span className={stepNumber}>2</span>
+          <div className="min-w-0 flex-1 space-y-4">
+            <div className="space-y-1">
+              <h2 className="type-heading">Tạo hồ sơ cấp cứu PDF để trình báo Công an</h2>
+              <p className="text-sm text-muted-foreground">
+                Lưu bằng chứng ngay khi còn nhớ rõ giờ chuyển và kênh liên hệ.
+              </p>
+            </div>
+
+            <form onSubmit={handleGenerateDossier} className="space-y-4">
+              <div className="space-y-2">
+                <span className="text-sm font-medium text-foreground">
+                  Bạn chuyển tiền cách đây bao lâu?
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {TIME_PRESETS.map((p) => (
+                    <Button
+                      key={p.minutesAgo}
+                      type="button"
+                      variant={minutesAgo === p.minutesAgo ? "default" : "outline"}
+                      onClick={() => setMinutesAgo(p.minutesAgo)}
+                    >
+                      {p.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <label className={fieldLabel}>
+                  <span>Số tiền đã chuyển (VND)</span>
+                  <NumericFormat
+                    value={amountLostVnd}
+                    thousandSeparator="."
+                    decimalSeparator=","
+                    onValueChange={(v) => setAmountLostVnd(v.floatValue ?? 0)}
+                    className={fieldControl}
+                  />
+                  <span className="block text-xs font-normal text-muted-foreground">
+                    {vndToVietnameseWords(amountLostVnd)}
+                  </span>
+                </label>
+
+                <label className={fieldLabel}>
+                  <span>Kẻ lừa đảo liên hệ qua kênh nào?</span>
+                  <select
+                    value={channel}
+                    onChange={(e) => setChannel(e.target.value as ScamChannel)}
+                    className={fieldControl}
+                  >
+                    {SCAM_CHANNELS.map((c) => (
+                      <option key={c} value={c}>
+                        {SCAM_CHANNEL_LABELS[c]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className={cn(fieldLabel, "sm:col-span-2")}>
+                  <span>Số tài khoản kẻ lừa đảo (nếu có, để in vào đơn trình báo)</span>
+                  <Input
+                    type="text"
+                    value={scammerAccount}
+                    onChange={(e) => setScammerAccount(e.target.value)}
+                    placeholder="VD: 1903xxxxxxx (không bắt buộc)"
+                    className="tabular-nums"
+                  />
+                </label>
+
+                <label className={cn(fieldLabel, "sm:col-span-2")}>
+                  <span>Tóm tắt ngắn điều đã xảy ra (không bắt buộc)</span>
+                  <textarea
+                    rows={2}
+                    value={summaryNote}
+                    onChange={(e) => setSummaryNote(e.target.value)}
+                    placeholder="VD: Đối tượng mạo danh nhân viên vay vốn yêu cầu chuyển phí mở băng..."
+                    className="w-full rounded-md border border-input bg-card p-3 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                  />
+                </label>
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Button
+                  type="submit"
+                  size="lg"
+                  disabled={isCreating}
+                  className="w-full sm:w-auto"
+                >
+                  {isCreating ? (
+                    <>
+                      <SpinnerGap size={20} className="animate-spin" />
+                      Đang lập hồ sơ...
+                    </>
+                  ) : (
+                    "Tạo danh sách việc cần làm & hồ sơ"
+                  )}
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  disabled={isDownloadingPdf}
+                  onClick={() => void handleDownloadPdf()}
+                  className="w-full sm:w-auto"
+                >
+                  {isDownloadingPdf ? (
+                    <>
+                      <SpinnerGap size={20} className="animate-spin" />
+                      Đang tạo PDF...
+                    </>
+                  ) : (
+                    <>
+                      <FilePdf size={20} />
+                      Tải hồ sơ PDF
+                    </>
+                  )}
+                </Button>
+              </div>
+            </form>
+
+            {dossier && (
+              <Card>
+                <div className="space-y-4 px-(--card-spacing)">
+                  <dl className="divide-y text-sm">
+                    <div className="flex items-center justify-between gap-3 py-2 first:pt-0">
+                      <dt className="text-muted-foreground">Thời gian vàng còn lại</dt>
+                      <dd className="font-medium tabular-nums">
+                        {dossier.golden_hour_remaining_minutes} phút
+                      </dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2">
+                      <dt className="text-muted-foreground">Công an</dt>
+                      <dd className="font-medium tabular-nums">{dossier.police_hotline}</dd>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 py-2 last:pb-0">
+                      <dt className="text-muted-foreground">Mã hồ sơ</dt>
+                      <dd className="font-mono text-xs">#{dossier.dossier_id.slice(0, 8)}</dd>
+                    </div>
+                  </dl>
+                  <ul className="space-y-2 text-sm text-foreground">
+                    {dossier.steps_vi.map((item: string, idx: number) => (
+                      <li key={idx} className="flex items-start gap-2">
+                        <CheckCircle size={16} weight="fill" className="mt-0.5 shrink-0 text-safe" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {dossier.police_report_draft_vi && (
+                    <pre className="whitespace-pre-wrap border-t pt-4 font-sans text-sm leading-relaxed text-foreground">
+                      {dossier.police_report_draft_vi}
+                    </pre>
+                  )}
+                </div>
+              </Card>
             )}
           </div>
-        )}
-      </section>
+        </li>
+      </ol>
     </div>
   );
 }

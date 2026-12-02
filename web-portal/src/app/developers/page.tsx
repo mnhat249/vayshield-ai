@@ -4,26 +4,11 @@ import { useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { toast } from "sonner";
-import {
-  BookOpen,
-  Code2,
-  Copy,
-  KeyRound,
-  LayoutDashboard,
-  Loader2,
-  Send,
-  ShieldCheck,
-} from "lucide-react";
+import { Copy, PaperPlaneTilt, SpinnerGap } from "@phosphor-icons/react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -50,7 +35,7 @@ const ScalarOpenApiViewer = dynamic(
     ),
   {
     ssr: false,
-    loading: () => <Skeleton className="h-[680px] w-full rounded-xl bg-slate-900" />,
+    loading: () => <Skeleton className="h-[680px] w-full rounded-lg" />,
   }
 );
 
@@ -178,63 +163,45 @@ export default function DevelopersPortalPage() {
 
   const specUrl = specSource === "live" ? `${apiBase}/openapi.json` : "/openapi.yaml";
 
+  const labelCls = "text-xs font-medium text-muted-foreground";
+  const monoInput = "font-mono text-sm";
+
   return (
-    <div className="min-h-dvh bg-slate-950 text-slate-100">
-      <header className="sticky top-0 z-30 border-b border-slate-800 bg-slate-950/95 backdrop-blur-sm">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4">
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-9 items-center justify-center rounded-lg bg-emerald-600 text-white">
-              <Code2 className="size-5" aria-hidden="true" />
-            </span>
-            <div>
-              <p className="font-bold text-white leading-none">VayShield Developers</p>
-              <p className="mt-0.5 text-xs text-slate-400">
-                OpenAPI 3.1 Reference &amp; B2B Disbursement Shield Webhook
-              </p>
-            </div>
+    <div className="min-h-dvh bg-background text-foreground">
+      <header className="sticky top-0 z-30 border-b bg-background">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
+          <div className="min-w-0">
+            <p className="font-semibold leading-none">VayShield Developers</p>
+            <p className="mt-1 truncate text-xs text-muted-foreground">
+              Tài liệu OpenAPI và webhook Khiên 24h cho ngân hàng
+            </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Link
-              href="/workspace"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-700 px-3 text-xs font-semibold text-slate-200 hover:bg-slate-900"
-            >
-              <ShieldCheck className="size-4 text-emerald-400" aria-hidden="true" />
-              Fraud Ops (/workspace)
+          <nav className="flex items-center gap-1" aria-label="Điều hướng">
+            <Link href="/workspace" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+              Fraud Ops
             </Link>
-            <Link
-              href="/"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold text-slate-300 hover:bg-slate-900"
-            >
-              <LayoutDashboard className="size-4" aria-hidden="true" />
-              Trang Người vay
+            <Link href="/" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+              Trang người vay
             </Link>
-          </div>
+          </nav>
         </div>
       </header>
 
-      <main id="main-content" className="mx-auto max-w-7xl px-4 py-6 space-y-5">
+      <main id="main-content" className="mx-auto max-w-6xl space-y-6 px-4 py-6">
         <Tabs defaultValue="scalar">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <TabsList className="grid h-auto w-full grid-cols-1 gap-1 border border-slate-800 bg-slate-900 p-1 sm:inline-flex sm:w-auto">
-              <TabsTrigger
-                value="scalar"
-                className="min-h-10 whitespace-normal px-3 py-2 text-sm font-bold text-slate-300 data-active:bg-emerald-600 data-active:text-white sm:whitespace-nowrap"
-              >
-                <BookOpen className="mr-1.5 size-4 shrink-0" aria-hidden="true" />
-                Tài liệu OpenAPI Sống (Scalar)
+            <TabsList className="h-auto w-full sm:w-auto">
+              <TabsTrigger value="scalar" className="min-h-9 px-3 text-sm">
+                Tài liệu OpenAPI
               </TabsTrigger>
-              <TabsTrigger
-                value="webhook"
-                className="min-h-10 whitespace-normal px-3 py-2 text-sm font-bold text-slate-300 data-active:bg-emerald-600 data-active:text-white sm:whitespace-nowrap"
-              >
-                <Send className="mr-1.5 size-4 shrink-0" aria-hidden="true" />
-                Ký &amp; Bắn thử B2B Webhook (HMAC-SHA256)
+              <TabsTrigger value="webhook" className="min-h-9 px-3 text-sm">
+                Gửi thử webhook
               </TabsTrigger>
             </TabsList>
 
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" className="border-slate-700 font-mono text-xs text-slate-300">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="outline" className="font-mono">
                 API: {apiBase}
               </Badge>
               <Button
@@ -242,9 +209,8 @@ export default function DevelopersPortalPage() {
                 size="sm"
                 variant="outline"
                 onClick={() => setSpecSource((s) => (s === "local" ? "live" : "local"))}
-                className="border-slate-700 bg-slate-900 text-xs font-semibold text-slate-200 hover:bg-slate-800"
               >
-                Nguồn spec: {specSource === "local" ? "contracts/openapi.yaml (Cục bộ)" : "Live FastAPI /openapi.json"}
+                Nguồn spec: {specSource === "local" ? "contracts/openapi.yaml (cục bộ)" : "FastAPI /openapi.json (trực tiếp)"}
               </Button>
             </div>
           </div>
@@ -254,36 +220,54 @@ export default function DevelopersPortalPage() {
           </TabsContent>
 
           <TabsContent value="webhook" className="mt-4">
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-              <Card className="border-slate-800 bg-slate-900 text-slate-100">
-                <CardHeader>
-                  <Badge className="w-fit bg-emerald-950 text-emerald-300 border border-emerald-700">
-                    POST /api/v1/b2b/disbursement-shield
-                  </Badge>
-                  <CardTitle className="mt-2 text-xl font-bold text-white">
-                    Bắn thử Webhook kích hoạt Khiên 24h từ xa
-                  </CardTitle>
-                  <CardDescription className="text-sm text-slate-400">
-                    Tính toán chữ ký <code className="font-mono text-sky-300">HMAC-SHA256</code> và băm blind index SĐT ngay trên trình duyệt bằng WebCrypto (không gửi SĐT thô).
-                  </CardDescription>
-                </CardHeader>
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-[200px_minmax(0,1fr)]">
+              <nav aria-label="Trong trang" className="hidden lg:block">
+                <ul className="sticky top-20 space-y-2 text-sm text-muted-foreground">
+                  <li>
+                    <a href="#dev-send" className="hover:text-foreground">
+                      Gửi webhook
+                    </a>
+                  </li>
+                  <li>
+                    <a href="#dev-blind" className="hover:text-foreground">
+                      Blind index số điện thoại
+                    </a>
+                  </li>
+                  <li>
+                    <a href="#dev-result" className="hover:text-foreground">
+                      Kết quả phản hồi
+                    </a>
+                  </li>
+                </ul>
+              </nav>
 
-                <CardContent>
+              <div className="max-w-3xl space-y-10">
+                <section id="dev-send" className="space-y-4">
+                  <div className="space-y-2">
+                    <h2 className="type-title">Gửi webhook kích hoạt Khiên 24h</h2>
+                    <p className="font-mono text-sm text-muted-foreground">
+                      POST /api/v1/b2b/disbursement-shield
+                    </p>
+                    <p className="max-w-prose text-sm text-muted-foreground">
+                      Chữ ký <code className="rounded-md bg-muted px-1 font-mono">HMAC-SHA256</code> và blind index số điện thoại được tính ngay trên trình duyệt, không gửi số điện thoại thô.
+                    </p>
+                  </div>
+
                   <form onSubmit={handleFireWebhook} className="space-y-4">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div className="space-y-1.5">
-                        <Label htmlFor="dev-partner-key" className="text-xs font-bold text-slate-300">
+                        <Label htmlFor="dev-partner-key" className={labelCls}>
                           X-VayShield-Partner-Key
                         </Label>
                         <Input
                           id="dev-partner-key"
                           value={partnerKey}
                           onChange={(e) => setPartnerKey(e.target.value)}
-                          className="h-10 border-slate-700 bg-slate-950 font-mono text-sm text-white"
+                          className={monoInput}
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <Label htmlFor="dev-partner-secret" className="text-xs font-bold text-slate-300">
+                        <Label htmlFor="dev-partner-secret" className={labelCls}>
                           Partner HMAC Secret
                         </Label>
                         <Input
@@ -291,40 +275,40 @@ export default function DevelopersPortalPage() {
                           type="password"
                           value={partnerSecret}
                           onChange={(e) => setPartnerSecret(e.target.value)}
-                          placeholder="Khóa bí mật đối tác..."
-                          className="h-10 border-slate-700 bg-slate-950 font-mono text-sm text-white"
+                          placeholder="Khóa bí mật của đối tác"
+                          className={monoInput}
                         />
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-slate-800 bg-slate-950 p-3.5 space-y-3">
-                      <p className="text-xs font-bold uppercase tracking-wider text-sky-300 flex items-center gap-1.5">
-                        <KeyRound className="size-3.5" aria-hidden="true" />
-                        Zero-PII Blind Index (không bao giờ gửi SĐT thô)
+                    <div id="dev-blind" className="space-y-3 border-t pt-4">
+                      <h3 className="type-heading">Blind index số điện thoại</h3>
+                      <p className="text-sm text-muted-foreground">
+                        Băm số điện thoại với pepper chia sẻ để không bao giờ gửi số thô.
                       </p>
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        <div className="space-y-1">
-                          <Label htmlFor="dev-phone" className="text-xs text-slate-400">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="dev-phone" className={labelCls}>
                             SĐT khách hàng (E.164)
                           </Label>
                           <Input
                             id="dev-phone"
                             value={phoneE164}
                             onChange={(e) => setPhoneE164(e.target.value)}
-                            className="h-10 border-slate-700 bg-slate-900 font-mono text-sm text-white"
+                            className={monoInput}
                           />
                         </div>
-                        <div className="space-y-1">
-                          <Label htmlFor="dev-pepper" className="text-xs text-slate-400">
-                            Shared Pepper (PEPPER_B2B_PHONE)
+                        <div className="space-y-1.5">
+                          <Label htmlFor="dev-pepper" className={labelCls}>
+                            Pepper chia sẻ (PEPPER_B2B_PHONE)
                           </Label>
                           <Input
                             id="dev-pepper"
                             type="password"
                             value={sharedPepper}
                             onChange={(e) => setSharedPepper(e.target.value)}
-                            placeholder="Pepper chia sẻ..."
-                            className="h-10 border-slate-700 bg-slate-900 font-mono text-sm text-white"
+                            placeholder="Pepper chia sẻ"
+                            className={monoInput}
                           />
                         </div>
                       </div>
@@ -333,30 +317,29 @@ export default function DevelopersPortalPage() {
                         variant="outline"
                         size="sm"
                         onClick={() => void handleComputeBlindIndex()}
-                        className="h-9 border-slate-700 bg-slate-900 text-xs font-bold text-sky-300 hover:bg-slate-800"
                       >
-                        Tính borrower_phone_blind_hmac (64 hex)
+                        Tính borrower_phone_blind_hmac
                       </Button>
                       {computedBlindHmac && (
-                        <p className="font-mono text-[11px] text-emerald-400 break-all">
+                        <p className="break-all rounded-md border bg-muted p-3 font-mono text-xs">
                           {computedBlindHmac}
                         </p>
                       )}
                     </div>
 
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      <div className="space-y-1">
-                        <Label className="text-xs font-bold text-slate-300">Khoảng giải ngân</Label>
+                    <div className="grid grid-cols-1 gap-3 border-t pt-4 sm:grid-cols-3">
+                      <div className="space-y-1.5">
+                        <Label className={labelCls}>Khoảng giải ngân</Label>
                         <Select
                           value={amountTier}
                           onValueChange={(v) => setAmountTier((v as AmountBucketTier) ?? "TIER_10M_30M")}
                         >
-                          <SelectTrigger className="h-10 w-full border-slate-700 bg-slate-950 text-xs text-white">
+                          <SelectTrigger className="h-10 w-full text-sm">
                             <SelectValue>{amountTier}</SelectValue>
                           </SelectTrigger>
-                          <SelectContent className="bg-slate-900 text-slate-100 border-slate-700">
+                          <SelectContent>
                             {TIER_OPTIONS.map((t) => (
-                              <SelectItem key={t} value={t} className="text-xs">
+                              <SelectItem key={t} value={t} className="text-sm">
                                 {t}
                               </SelectItem>
                             ))}
@@ -364,20 +347,20 @@ export default function DevelopersPortalPage() {
                         </Select>
                       </div>
 
-                      <div className="space-y-1">
-                        <Label className="text-xs font-bold text-slate-300">Sản phẩm vay</Label>
+                      <div className="space-y-1.5">
+                        <Label className={labelCls}>Sản phẩm vay</Label>
                         <Select
                           value={productType}
                           onValueChange={(v) =>
                             setProductType((v as LoanProductType) ?? "CASH_CONSUMER_LOAN")
                           }
                         >
-                          <SelectTrigger className="h-10 w-full border-slate-700 bg-slate-950 text-xs text-white">
+                          <SelectTrigger className="h-10 w-full text-sm">
                             <SelectValue>{productType}</SelectValue>
                           </SelectTrigger>
-                          <SelectContent className="bg-slate-900 text-slate-100 border-slate-700">
+                          <SelectContent>
                             {PRODUCT_OPTIONS.map((p) => (
-                              <SelectItem key={p} value={p} className="text-xs">
+                              <SelectItem key={p} value={p} className="text-sm">
                                 {p}
                               </SelectItem>
                             ))}
@@ -385,8 +368,8 @@ export default function DevelopersPortalPage() {
                         </Select>
                       </div>
 
-                      <div className="space-y-1">
-                        <Label htmlFor="dev-hours" className="text-xs font-bold text-slate-300">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="dev-hours" className={labelCls}>
                           Thời hạn Khiên (giờ)
                         </Label>
                         <Input
@@ -396,87 +379,76 @@ export default function DevelopersPortalPage() {
                           max={72}
                           value={durationHours}
                           onChange={(e) => setDurationHours(Number(e.target.value) || 24)}
-                          className="h-10 border-slate-700 bg-slate-950 font-mono text-sm text-white"
+                          className={monoInput}
                         />
                       </div>
                     </div>
 
-                    <div className="flex gap-2">
-                      <Button
-                        type="submit"
-                        disabled={isSending}
-                        className="h-11 flex-1 bg-emerald-600 text-sm font-bold text-white hover:bg-emerald-700"
-                      >
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <Button type="submit" size="lg" disabled={isSending} className="sm:flex-1">
                         {isSending ? (
                           <>
-                            <Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />
-                            Đang ký HMAC &amp; gửi...
+                            <SpinnerGap size={16} className="animate-spin" aria-hidden="true" />
+                            Đang ký và gửi...
                           </>
                         ) : (
                           <>
-                            <Send className="mr-2 size-4" aria-hidden="true" />
-                            Bắn thử Webhook sống
+                            <PaperPlaneTilt size={16} aria-hidden="true" />
+                            Gửi webhook thử
                           </>
                         )}
                       </Button>
                       <Button
                         type="button"
+                        size="lg"
                         variant="outline"
                         onClick={() => void copyCurlTemplate()}
-                        className="h-11 border-slate-700 bg-slate-950 text-xs font-bold text-slate-200 hover:bg-slate-800"
                       >
-                        <Copy className="mr-1.5 size-4" aria-hidden="true" />
-                        Copy cURL
+                        <Copy size={16} aria-hidden="true" />
+                        Sao chép cURL
                       </Button>
                     </div>
                   </form>
-                </CardContent>
-              </Card>
+                </section>
 
-              <Card className="border-slate-800 bg-slate-900 text-slate-100">
-                <CardHeader>
-                  <CardTitle className="text-lg font-bold text-white">
-                    Kết quả phản hồi từ Backend
-                  </CardTitle>
-                  <CardDescription className="text-xs text-slate-400">
-                    Bất biến bảo mật: chữ ký HMAC hằng thời gian + cửa sổ timestamp ±300s + Idempotency-Key 48 giờ.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  {webhookResult ? (
-                    webhookResult.ok ? (
-                      <div className="space-y-3">
-                        <Alert className="border-emerald-700 bg-emerald-950/60 text-emerald-100">
-                          <ShieldCheck className="size-5 text-emerald-400" aria-hidden="true" />
-                          <AlertTitle className="font-bold">202 Accepted — Đã xử lý thành công</AlertTitle>
-                          <AlertDescription className="text-xs font-mono text-emerald-200 break-all">
-                            Signature: {webhookResult.signatureHeader}
-                          </AlertDescription>
-                        </Alert>
-                        <pre className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-4 font-mono text-xs text-emerald-300">
-                          {JSON.stringify(webhookResult.response, null, 2)}
-                        </pre>
-                      </div>
-                    ) : (
-                      <Alert className="border-red-800 bg-red-950/60 text-red-100">
-                        <AlertTitle className="font-bold">Yêu cầu bị từ chối</AlertTitle>
-                        <AlertDescription className="text-sm text-red-200">
-                          {webhookResult.error}
-                        </AlertDescription>
-                      </Alert>
-                    )
-                  ) : (
-                    <div className="rounded-xl border border-dashed border-slate-700 bg-slate-950/70 p-6 text-sm text-slate-400 space-y-2">
-                      <p className="font-semibold text-slate-200">
-                        Chưa gửi yêu cầu nào.
-                      </p>
-                      <p>
-                        Điền khóa đối tác &amp; pepper bên trái rồi bấm <strong>Bắn thử Webhook sống</strong> để kiểm chứng độ trễ &lt;70ms và cảnh báo sóng Pre-SIMO trả về.
-                      </p>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
+                <section id="dev-result" className="space-y-3">
+                  <h2 className="type-title">Kết quả phản hồi</h2>
+                  <p className="max-w-prose text-sm text-muted-foreground">
+                    Chữ ký HMAC so sánh hằng thời gian, cửa sổ timestamp ±300 giây, Idempotency-Key giữ 48 giờ.
+                  </p>
+                  <Card>
+                    <CardContent className="space-y-3">
+                      {webhookResult ? (
+                        webhookResult.ok ? (
+                          <div className="space-y-3">
+                            <Alert variant="safe">
+                              <AlertTitle>202 Accepted — đã xử lý</AlertTitle>
+                              <AlertDescription className="break-all font-mono text-xs">
+                                Signature: {webhookResult.signatureHeader}
+                              </AlertDescription>
+                            </Alert>
+                            <pre className="overflow-x-auto rounded-md border bg-muted p-3 font-mono text-sm">
+                              {JSON.stringify(webhookResult.response, null, 2)}
+                            </pre>
+                          </div>
+                        ) : (
+                          <Alert variant="danger">
+                            <AlertTitle>Yêu cầu bị từ chối</AlertTitle>
+                            <AlertDescription>{webhookResult.error}</AlertDescription>
+                          </Alert>
+                        )
+                      ) : (
+                        <div className="space-y-1 text-sm text-muted-foreground">
+                          <p className="font-medium text-foreground">Chưa gửi yêu cầu nào.</p>
+                          <p>
+                            Điền khóa đối tác và pepper ở trên, rồi bấm <strong>Gửi webhook thử</strong> để xem phản hồi.
+                          </p>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                </section>
+              </div>
             </div>
           </TabsContent>
         </Tabs>

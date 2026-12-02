@@ -3,16 +3,7 @@
 import { useState } from "react";
 import { NumericFormat } from "react-number-format";
 import { toast } from "sonner";
-import {
-  CheckCircle2,
-  EyeOff,
-  Lock,
-  ShieldCheck,
-  Trash2,
-  UserX,
-  Volume2,
-  Wallet,
-} from "lucide-react";
+import { Trash, UserMinus } from "@phosphor-icons/react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -49,9 +40,9 @@ interface OnboardingSheetProps {
 }
 
 /**
- * Luồng Chào mừng 2 chạm (15 giây) cho người mới mở app lần đầu (File 5 v4.0 §2.1):
- * - Bước 0A: Cam kết "3 Không" + 1 nút chính lớn + nút [Bỏ qua, kiểm tra ngay]
- * - Bước 0B: Chọn ngày công lao động + 3 công tắc đồng thuận Luật 91/2025
+ * Chào mừng 2 bước cho người mới mở app:
+ * - Bước 1: cam kết "3 Không" + nút "Bỏ qua, kiểm tra ngay"
+ * - Bước 2: chọn ngày công + 3 công tắc đồng thuận (Luật 91/2025)
  */
 export function OnboardingSheet({ open, onCompleted }: OnboardingSheetProps) {
   const [step, setStep] = useState<1 | 2>(1);
@@ -88,65 +79,55 @@ export function OnboardingSheet({ open, onCompleted }: OnboardingSheetProps) {
         }
       }}
     >
-      <DrawerContent className="mx-auto max-w-xl bg-white text-slate-950">
+      <DrawerContent className="mx-auto max-w-xl">
         <DrawerHeader className="px-6 pt-6 text-left">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <Badge className="bg-emerald-100 text-emerald-900 hover:bg-emerald-100 text-sm px-3 py-1">
-              {step === 1 ? "Bước 1 / 2 · An tâm dùng ngay" : "Bước 2 / 2 · Tùy chỉnh 10 giây"}
+            <Badge variant="secondary">
+              {step === 1 ? "Bước 1 / 2" : "Bước 2 / 2"}
             </Badge>
             <Button
               type="button"
               variant="ghost"
               size="sm"
-              className="text-slate-600 hover:text-slate-950 text-sm font-medium"
               onClick={() => void finish(350_000, consents)}
             >
               Bỏ qua, kiểm tra ngay
             </Button>
           </div>
-          <DrawerTitle className="text-2xl font-bold text-slate-950">
+          <DrawerTitle className="type-title text-foreground">
             {step === 1
               ? "Chào bạn đến với VayShield"
-              : "Chọn mức ngày công để dễ hình dung tiền lãi"}
+              : "Chọn mức ngày công của bạn"}
           </DrawerTitle>
-          <DrawerDescription className="text-base text-slate-700">
+          <DrawerDescription className="text-base text-muted-foreground">
             {step === 1
               ? "Trợ lý giúp bạn soi hợp đồng vay trước khi ký và chặn lừa đảo chuyển tiền — không cần tạo tài khoản hay nhập CCCD."
-              : "Chúng tôi quy đổi tiền lãi ẩn thành số ngày công lao động thực tế để bạn nhìn là hiểu ngay."}
+              : "Chúng tôi đổi tiền lãi ẩn ra số ngày công để bạn dễ hình dung."}
           </DrawerDescription>
         </DrawerHeader>
 
         <div className="px-6 py-4 space-y-4 overflow-y-auto max-h-[60dvh]">
           {step === 1 ? (
-            <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
-              <p className="text-base font-bold text-emerald-950">
-                Cam kết &ldquo;3 Không&rdquo; bảo vệ quyền riêng tư:
+            <div className="space-y-3">
+              <p className="type-heading text-foreground">
+                Cam kết &ldquo;3 Không&rdquo; về quyền riêng tư
               </p>
-              <ul className="space-y-3 text-base text-slate-900">
-                <li className="flex items-start gap-3">
-                  <Lock className="mt-0.5 size-5 shrink-0 text-emerald-800" aria-hidden="true" />
-                  <span>
-                    <strong>Không đọc hay lưu mã OTP</strong> ngân hàng của bạn.
-                  </span>
+              <ul className="divide-y text-base text-foreground">
+                <li className="py-3 first:pt-0">
+                  <strong className="font-semibold">Không đọc hay lưu mã OTP</strong> ngân hàng của bạn.
                 </li>
-                <li className="flex items-start gap-3">
-                  <Wallet className="mt-0.5 size-5 shrink-0 text-emerald-800" aria-hidden="true" />
-                  <span>
-                    <strong>Không giữ tiền</strong> và không bao giờ yêu cầu bạn chuyển phí.
-                  </span>
+                <li className="py-3">
+                  <strong className="font-semibold">Không giữ tiền</strong> và không bao giờ yêu cầu bạn chuyển phí.
                 </li>
-                <li className="flex items-start gap-3">
-                  <EyeOff className="mt-0.5 size-5 shrink-0 text-emerald-800" aria-hidden="true" />
-                  <span>
-                    <strong>Không báo số tiền vay</strong> cho người thân hay bất kỳ ai.
-                  </span>
+                <li className="py-3 last:pb-0">
+                  <strong className="font-semibold">Không báo số tiền vay</strong> cho người thân hay bất kỳ ai.
                 </li>
               </ul>
             </div>
           ) : (
             <div className="space-y-5">
               <div className="space-y-2.5">
-                <Label className="text-base font-semibold text-slate-950">
+                <Label className="type-heading text-foreground">
                   Thu nhập 1 ngày công của bạn khoảng bao nhiêu?
                 </Label>
                 <div className="grid grid-cols-3 gap-2">
@@ -157,11 +138,7 @@ export function OnboardingSheet({ open, onCompleted }: OnboardingSheetProps) {
                         key={preset.value}
                         type="button"
                         variant={selected ? "default" : "outline"}
-                        className={
-                          selected
-                            ? "h-12 bg-slate-950 text-white text-sm font-bold hover:bg-slate-800"
-                            : "h-12 border-slate-300 text-slate-900 text-sm font-semibold"
-                        }
+                        className="h-11"
                         onClick={() => setWage(preset.value)}
                       >
                         {preset.label}
@@ -169,24 +146,25 @@ export function OnboardingSheet({ open, onCompleted }: OnboardingSheetProps) {
                     );
                   })}
                 </div>
-                <p className="text-sm text-slate-600">
+                <p className="text-sm text-muted-foreground">
                   Đang chọn: <strong>{vndToVietnameseWords(wage)}</strong> / ngày công (có thể đổi lại bất cứ lúc nào).
                 </p>
               </div>
 
               <Separator />
 
-              <div className="space-y-3">
-                <p className="text-base font-semibold text-slate-950">
-                  Quyền riêng tư (bạn tự chọn từng mục theo Luật 91/2025):
+              <div className="space-y-2">
+                <p className="type-heading text-foreground">
+                  Quyền riêng tư (bạn tự chọn từng mục, theo Luật 91/2025)
                 </p>
+                <div className="divide-y">
 
-                <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-3.5">
+                <div className="flex items-center justify-between gap-4 py-3">
                   <Label htmlFor="ob-consent-scan" className="flex flex-col items-start gap-0.5 cursor-pointer">
-                    <span className="text-base font-semibold text-slate-950">
+                    <span className="text-base font-medium text-foreground">
                       Soi ảnh hợp đồng khi bạn chủ động gửi
                     </span>
-                    <span className="text-sm font-normal text-slate-600">
+                    <span className="text-sm font-normal text-muted-foreground">
                       Chỉ đọc ảnh bạn chọn, tự xóa thông tin nhạy cảm
                     </span>
                   </Label>
@@ -199,12 +177,12 @@ export function OnboardingSheet({ open, onCompleted }: OnboardingSheetProps) {
                   />
                 </div>
 
-                <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-3.5">
+                <div className="flex items-center justify-between gap-4 py-3">
                   <Label htmlFor="ob-consent-shield" className="flex flex-col items-start gap-0.5 cursor-pointer">
-                    <span className="text-base font-semibold text-slate-950">
+                    <span className="text-base font-medium text-foreground">
                       Bật Khiên bảo vệ 24 giờ sau khi vay
                     </span>
-                    <span className="text-sm font-normal text-slate-600">
+                    <span className="text-sm font-normal text-muted-foreground">
                       Giúp nhắc bình tĩnh 15 giây nếu có kẻ xấu gọi điện dụ chuyển tiền
                     </span>
                   </Label>
@@ -217,12 +195,12 @@ export function OnboardingSheet({ open, onCompleted }: OnboardingSheetProps) {
                   />
                 </div>
 
-                <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                <div className="flex items-center justify-between gap-4 py-3">
                   <Label htmlFor="ob-consent-family" className="flex flex-col items-start gap-0.5 cursor-pointer">
-                    <span className="text-base font-semibold text-slate-950">
-                      Ghép đôi người thân (mặc định Tắt)
+                    <span className="text-base font-medium text-foreground">
+                      Ghép đôi người thân (mặc định tắt)
                     </span>
-                    <span className="text-sm font-normal text-slate-600">
+                    <span className="text-sm font-normal text-muted-foreground">
                       Chỉ gửi báo động khẩn khi bạn đồng ý ghép mã 6 ký tự
                     </span>
                   </Label>
@@ -234,6 +212,7 @@ export function OnboardingSheet({ open, onCompleted }: OnboardingSheetProps) {
                     }
                   />
                 </div>
+                </div>
               </div>
             </div>
           )}
@@ -241,23 +220,18 @@ export function OnboardingSheet({ open, onCompleted }: OnboardingSheetProps) {
 
         <DrawerFooter className="px-6 pb-6 pt-2">
           {step === 1 ? (
-            <Button
-              type="button"
-              onClick={() => setStep(2)}
-              className="h-14 w-full rounded-xl bg-emerald-700 text-lg font-bold text-white hover:bg-emerald-800"
-            >
-              <ShieldCheck className="mr-2 size-6" aria-hidden="true" />
-              Bắt đầu miễn phí
+            <Button type="button" size="lg" onClick={() => setStep(2)} className="w-full">
+              Bắt đầu
             </Button>
           ) : (
             <Button
               type="button"
+              size="lg"
               disabled={submitting}
               onClick={() => void finish(wage, consents)}
-              className="h-14 w-full rounded-xl bg-emerald-700 text-lg font-bold text-white hover:bg-emerald-800"
+              className="w-full"
             >
-              <CheckCircle2 className="mr-2 size-6" aria-hidden="true" />
-              {submitting ? "Đang thiết lập..." : "Xong — Vào kiểm tra vay ngay"}
+              {submitting ? "Đang thiết lập..." : "Xong, vào kiểm tra vay"}
             </Button>
           )}
         </DrawerFooter>
@@ -272,7 +246,7 @@ interface PrivacySettingsDrawerProps {
 }
 
 /**
- * Ngăn kéo Cài đặt & Quyền riêng tư (Luật 91/2025):
+ * Ngăn kéo cài đặt và quyền riêng tư (Luật 91/2025):
  * - Đổi ngày công lao động
  * - Xem/tắt 3 công tắc đồng thuận & giọng đọc
  * - Hủy liên kết người thân 1 chạm (EC-S01)
@@ -318,19 +292,19 @@ export function PrivacySettingsDrawer({ open, onOpenChange }: PrivacySettingsDra
   return (
     <>
       <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent className="mx-auto max-w-xl bg-white text-slate-950">
+        <DrawerContent className="mx-auto max-w-xl">
           <DrawerHeader className="px-6 pt-5 text-left">
-            <DrawerTitle className="text-xl font-bold text-slate-950">
-              Cài đặt &amp; Quyền riêng tư
+            <DrawerTitle className="type-title text-foreground">
+              Cài đặt và quyền riêng tư
             </DrawerTitle>
-            <DrawerDescription className="text-base text-slate-700">
+            <DrawerDescription className="text-base text-muted-foreground">
               Bạn toàn quyền kiểm soát dữ liệu trên máy này theo Luật Bảo vệ Dữ liệu Cá nhân 91/2025.
             </DrawerDescription>
           </DrawerHeader>
 
           <div className="px-6 py-4 space-y-5 overflow-y-auto max-h-[65dvh]">
             <div className="space-y-2">
-              <Label htmlFor="settings-wage-input" className="text-base font-semibold text-slate-950">
+              <Label htmlFor="settings-wage-input" className="type-heading text-foreground">
                 Thu nhập 1 ngày công (VND)
               </Label>
               <NumericFormat
@@ -342,29 +316,27 @@ export function PrivacySettingsDrawer({ open, onOpenChange }: PrivacySettingsDra
                 allowNegative={false}
                 decimalScale={0}
                 inputMode="numeric"
-                className="h-12 text-base font-semibold tabular-nums"
+                className="h-11 text-base tabular-nums"
                 onValueChange={(vals) => {
                   if (vals.floatValue && vals.floatValue >= 50_000) {
                     setDailyWageVnd(Math.min(10_000_000, Math.round(vals.floatValue)));
                   }
                 }}
               />
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-muted-foreground">
                 Bằng chữ: <strong>{vndToVietnameseWords(dailyWageVnd)}</strong>
               </p>
             </div>
 
             <Separator />
 
-            <div className="space-y-3">
-              <p className="text-base font-semibold text-slate-950 flex items-center gap-2">
-                <Volume2 className="size-5 text-slate-700" aria-hidden="true" />
-                Âm thanh &amp; Hỗ trợ tiếp cận
-              </p>
-              <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-3">
+            <div className="space-y-1">
+              <p className="type-heading text-foreground">Âm thanh và hỗ trợ tiếp cận</p>
+              <div className="divide-y">
+              <div className="flex items-center justify-between gap-4 py-3">
                 <Label htmlFor="pref-voice-auto" className="flex flex-col items-start cursor-pointer">
-                  <span className="text-base font-medium">Tự động đọc kết quả bằng giọng nói</span>
-                  <span className="text-sm font-normal text-slate-600">
+                  <span className="text-base font-medium text-foreground">Tự động đọc kết quả bằng giọng nói</span>
+                  <span className="text-sm font-normal text-muted-foreground">
                     Đọc to cảnh báo Đỏ/Vàng bằng giọng tiếng Việt
                   </span>
                 </Label>
@@ -375,10 +347,10 @@ export function PrivacySettingsDrawer({ open, onOpenChange }: PrivacySettingsDra
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-3">
+              <div className="flex items-center justify-between gap-4 py-3">
                 <Label htmlFor="pref-screen-reader" className="flex flex-col items-start cursor-pointer">
-                  <span className="text-base font-medium">Tôi đang dùng TalkBack / VoiceOver</span>
-                  <span className="text-sm font-normal text-slate-600">
+                  <span className="text-base font-medium text-foreground">Tôi đang dùng TalkBack / VoiceOver</span>
+                  <span className="text-sm font-normal text-muted-foreground">
                     Tắt giọng đọc tự động để không bị đọc chồng hai giọng
                   </span>
                 </Label>
@@ -388,16 +360,16 @@ export function PrivacySettingsDrawer({ open, onOpenChange }: PrivacySettingsDra
                   onCheckedChange={setReduceVoiceForScreenReader}
                 />
               </div>
+              </div>
             </div>
 
             <Separator />
 
-            <div className="space-y-3">
-              <p className="text-base font-semibold text-slate-950">
-                Công tắc đồng thuận dữ liệu
-              </p>
-              <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-3">
-                <Label htmlFor="set-scan" className="text-base font-medium cursor-pointer">
+            <div className="space-y-1">
+              <p className="type-heading text-foreground">Đồng thuận dữ liệu</p>
+              <div className="divide-y">
+              <div className="flex items-center justify-between gap-4 py-3">
+                <Label htmlFor="set-scan" className="cursor-pointer text-base font-medium text-foreground">
                   Soi ảnh hợp đồng vay
                 </Label>
                 <Switch
@@ -408,8 +380,8 @@ export function PrivacySettingsDrawer({ open, onOpenChange }: PrivacySettingsDra
                   }
                 />
               </div>
-              <div className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 p-3">
-                <Label htmlFor="set-shield" className="text-base font-medium cursor-pointer">
+              <div className="flex items-center justify-between gap-4 py-3">
+                <Label htmlFor="set-shield" className="cursor-pointer text-base font-medium text-foreground">
                   Khiên bảo vệ 24 giờ sau khi vay
                 </Label>
                 <Switch
@@ -420,30 +392,32 @@ export function PrivacySettingsDrawer({ open, onOpenChange }: PrivacySettingsDra
                   }
                 />
               </div>
+              </div>
             </div>
 
             {linkedGuardian && (
               <>
                 <Separator />
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 space-y-2.5">
-                  <p className="text-base font-semibold text-amber-950">
+                <div className="space-y-2">
+                  <p className="type-heading text-foreground">
                     Đang liên kết người thân: {linkedGuardian.guardianAlias}
                   </p>
-                  <p className="text-sm text-amber-900">
-                    Nếu bạn muốn dừng chia sẻ cảnh báo khẩn cấp, bấm hủy liên kết ngay bên dưới.
+                  <p className="text-sm text-muted-foreground">
+                    Muốn dừng chia sẻ cảnh báo khẩn cấp, hãy hủy liên kết bên dưới.
                   </p>
                   <Button
                     type="button"
-                    variant="outline"
-                    className="h-11 w-full border-red-300 bg-white text-red-700 font-semibold hover:bg-red-50"
+                    variant="danger-soft"
+                    size="lg"
+                    className="w-full"
                     onClick={() => {
                       setLinkedGuardian(null);
                       setConsents({ ...consents, family_link: false });
                       toast.success("Đã hủy liên kết người thân trên thiết bị này.");
                     }}
                   >
-                    <UserX className="mr-2 size-5" aria-hidden="true" />
-                    Hủy liên kết người thân ngay
+                    <UserMinus size={20} aria-hidden="true" />
+                    Hủy liên kết người thân
                   </Button>
                 </div>
               </>
@@ -451,20 +425,19 @@ export function PrivacySettingsDrawer({ open, onOpenChange }: PrivacySettingsDra
 
             <Separator />
 
-            <div className="rounded-xl border border-red-200 bg-red-50/70 p-4 space-y-2">
-              <p className="text-base font-semibold text-red-950">
-                Xóa toàn bộ dữ liệu của tôi
-              </p>
-              <p className="text-sm text-red-900">
+            <div className="space-y-2">
+              <p className="type-heading text-foreground">Xóa toàn bộ dữ liệu của tôi</p>
+              <p className="text-sm text-muted-foreground">
                 Xóa khóa ẩn danh, hủy mọi liên kết người thân và xóa lịch sử kiểm tra ngay lập tức.
               </p>
               <Button
                 type="button"
                 variant="destructive"
-                className="h-12 w-full bg-red-700 text-white text-base font-bold hover:bg-red-800"
+                size="lg"
+                className="w-full"
                 onClick={() => setConfirmWipeOpen(true)}
               >
-                <Trash2 className="mr-2 size-5" aria-hidden="true" />
+                <Trash size={20} aria-hidden="true" />
                 Xóa toàn bộ dữ liệu của tôi
               </Button>
             </div>
@@ -474,7 +447,8 @@ export function PrivacySettingsDrawer({ open, onOpenChange }: PrivacySettingsDra
             <Button
               type="button"
               variant="outline"
-              className="h-12 w-full text-base font-semibold"
+              size="lg"
+              className="w-full"
               onClick={() => onOpenChange(false)}
             >
               Đóng
@@ -484,25 +458,25 @@ export function PrivacySettingsDrawer({ open, onOpenChange }: PrivacySettingsDra
       </Drawer>
 
       <AlertDialog open={confirmWipeOpen} onOpenChange={setConfirmWipeOpen}>
-        <AlertDialogContent className="bg-white text-slate-950 max-w-md">
+        <AlertDialogContent className="max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-xl font-bold text-red-900">
+            <AlertDialogTitle className="type-title text-foreground">
               Xác nhận xóa toàn bộ dữ liệu?
             </AlertDialogTitle>
-            <AlertDialogDescription className="text-base text-slate-700">
+            <AlertDialogDescription className="text-base text-muted-foreground">
               Hành động này sẽ xóa vĩnh viễn khóa thiết bị ẩn danh, hủy liên kết với người thân và đưa ứng dụng về trạng thái ban đầu.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="h-12 text-base font-semibold">
+            <AlertDialogCancel className="h-11 text-base">
               Giữ lại dữ liệu
             </AlertDialogCancel>
             <AlertDialogAction
               disabled={isWiping}
               onClick={() => void handleWipeAll()}
-              className="h-12 bg-red-700 text-white text-base font-bold hover:bg-red-800"
+              className="h-11 bg-destructive text-base text-white hover:bg-destructive/90"
             >
-              {isWiping ? "Đang xóa..." : "Xóa vĩnh viễn ngay"}
+              {isWiping ? "Đang xóa..." : "Xóa vĩnh viễn"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

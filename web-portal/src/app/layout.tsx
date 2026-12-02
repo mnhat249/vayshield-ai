@@ -3,7 +3,6 @@ import "@fontsource/be-vietnam-pro/400.css";
 import "@fontsource/be-vietnam-pro/500.css";
 import "@fontsource/be-vietnam-pro/600.css";
 import "@fontsource/be-vietnam-pro/700.css";
-import "@fontsource/be-vietnam-pro/800.css";
 import "@fontsource-variable/jetbrains-mono";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
@@ -33,10 +32,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="vi">
-      <body className="min-h-dvh bg-background font-sans text-foreground antialiased selection:bg-[#0B4F4A]/15 selection:text-[#0B4F4A]">
+      <body className="min-h-dvh bg-background font-sans text-foreground antialiased selection:bg-primary/15 selection:text-primary">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[#0B4F4A] focus:px-4 focus:py-2 focus:text-sm font-semibold focus:text-white"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
         >
           Chuyển thẳng tới nội dung chính
         </a>

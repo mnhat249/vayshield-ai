@@ -9,14 +9,19 @@ interface ScalarOpenApiViewerProps {
 
 export function ScalarOpenApiViewer({ specUrl }: ScalarOpenApiViewerProps) {
   return (
-    <div className="min-h-[720px] w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
+    <div className="relative min-h-[480px] w-full overflow-hidden rounded-lg border bg-card">
+      <p className="absolute inset-x-0 top-24 text-center text-sm text-muted-foreground">
+        Đang tải tài liệu API…
+      </p>
+      <div className="relative">
       <ApiReferenceReact
         configuration={{
           url: specUrl,
-          darkMode: true,
+          darkMode: false,
           hideDarkModeToggle: true,
         }}
       />
+      </div>
     </div>
   );
 }

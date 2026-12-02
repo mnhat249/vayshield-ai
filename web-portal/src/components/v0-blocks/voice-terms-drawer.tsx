@@ -5,12 +5,13 @@ import { NumericFormat } from "react-number-format";
 import { toast } from "sonner";
 import {
   Calculator,
-  CheckCircle2,
-  Loader2,
-  Mic,
-  MicOff,
-  Sparkles,
-} from "lucide-react";
+  CheckCircle,
+  CircleNotch,
+  Microphone,
+  MicrophoneSlash,
+  Sparkle,
+} from "@phosphor-icons/react";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -92,6 +93,7 @@ export function VoiceTermsDrawer({
   const [totalRepay, setTotalRepay] = useState<number | undefined>(undefined);
   const [days, setDays] = useState<number | undefined>(30);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [elapsedSec, setElapsedSec] = useState(0);
 
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -106,6 +108,18 @@ export function VoiceTermsDrawer({
       setIsRecording(false);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!isRecording) return;
+    const startedAt = Date.now();
+    const id = window.setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 500);
+    return () => {
+      window.clearInterval(id);
+      setElapsedSec(0);
+    };
+  }, [isRecording]);
 
   const startVoiceCapture = async () => {
     setErrorMsg(null);
@@ -227,17 +241,17 @@ export function VoiceTermsDrawer({
 
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="mx-auto max-w-xl bg-white text-slate-950">
-        <DrawerHeader className="px-6 pt-5 text-left">
-          <DrawerTitle className="text-xl font-bold text-slate-950">
+      <DrawerContent className="mx-auto max-w-xl">
+        <DrawerHeader className="p-4 text-left sm:p-6 sm:pb-2">
+          <DrawerTitle className="type-title text-foreground">
             Nói hoặc gõ 3 con số khoản vay
           </DrawerTitle>
-          <DrawerDescription className="text-base text-slate-700">
+          <DrawerDescription className="text-base text-muted-foreground">
             Dùng khi ứng dụng vay chặn chụp ảnh màn hình. Trợ lý hiểu cả tiếng nói đời thường như &ldquo;củ&rdquo;, &ldquo;chai&rdquo;, &ldquo;xị&rdquo;.
           </DrawerDescription>
         </DrawerHeader>
 
-        <form onSubmit={handleSubmit} className="px-6 py-3 space-y-4 overflow-y-auto max-h-[68dvh]">
+        <form onSubmit={handleSubmit} className="max-h-[68dvh] space-y-4 overflow-y-auto p-4 sm:p-6">
           <Tabs
             value={mode}
             onValueChange={(v) => {
@@ -245,50 +259,53 @@ export function VoiceTermsDrawer({
               setErrorMsg(null);
             }}
           >
-            <TabsList className="grid h-12 w-full grid-cols-2 bg-slate-100 p-1">
-              <TabsTrigger value="voice" className="text-sm font-bold">
-                <Mic className="mr-1.5 size-4" aria-hidden="true" />
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="voice">
+                <Microphone size={16} aria-hidden="true" />
                 Nói / Gõ tự nhiên
               </TabsTrigger>
-              <TabsTrigger value="manual" className="text-sm font-bold">
-                <Calculator className="mr-1.5 size-4" aria-hidden="true" />
+              <TabsTrigger value="manual">
+                <Calculator size={16} aria-hidden="true" />
                 Gõ 3 ô số rõ ràng
               </TabsTrigger>
             </TabsList>
 
             <TabsContent value="voice" className="mt-4 space-y-4">
-              <div className="flex flex-col items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
+              <div className="flex flex-col items-center gap-3 text-center">
                 <Button
                   type="button"
+                  size="lg"
+                  variant={isRecording ? "outline" : "default"}
                   onClick={isRecording ? stopVoiceCapture : () => void startVoiceCapture()}
-                  className={
-                    isRecording
-                      ? "h-16 w-full rounded-xl bg-red-700 text-lg font-bold text-white hover:bg-red-800"
-                      : "h-16 w-full rounded-xl bg-emerald-700 text-lg font-bold text-white hover:bg-emerald-800"
-                  }
+                  className="w-full"
                 >
                   {isRecording ? (
                     <>
-                      <MicOff className="mr-2 size-6" aria-hidden="true" />
+                      <span className="size-2 rounded-full bg-danger" aria-hidden="true" />
+                      <MicrophoneSlash size={20} aria-hidden="true" />
                       Đang nghe... Bấm để dừng
+                      <span className="tabular-nums text-muted-foreground">
+                        {String(Math.floor(elapsedSec / 60)).padStart(2, "0")}:
+                        {String(elapsedSec % 60).padStart(2, "0")}
+                      </span>
                     </>
                   ) : (
                     <>
-                      <Mic className="mr-2 size-6" aria-hidden="true" />
+                      <Microphone size={20} aria-hidden="true" />
                       Bấm nói 3 con số khoản vay
                     </>
                   )}
                 </Button>
                 {recordedBlob && !isRecording && (
-                  <Badge className="bg-emerald-100 text-emerald-900 hover:bg-emerald-100">
-                    <CheckCircle2 className="mr-1 size-3.5" aria-hidden="true" />
+                  <Badge variant="safe">
+                    <CheckCircle size={14} aria-hidden="true" />
                     Đã ghi âm xong ({Math.max(1, Math.round(recordedBlob.size / 1024))} KB)
                   </Badge>
                 )}
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="voice-transcript-input" className="text-sm font-bold text-slate-900">
+                <Label htmlFor="voice-transcript-input" className="text-sm font-medium text-foreground">
                   Nội dung bạn nói (có thể gõ hoặc sửa lại)
                 </Label>
                 <textarea
@@ -297,16 +314,16 @@ export function VoiceTermsDrawer({
                   value={transcript}
                   onChange={(e) => setTranscript(e.target.value)}
                   placeholder='Ví dụ: "Mượn 10 củ thực nhận 8 củ rưỡi góp 30 ngày trả 12 củ"'
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-950 focus:border-emerald-700 focus:outline-2 focus:outline-emerald-700/30"
+                  className="w-full rounded-md border border-input bg-muted p-3 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                 />
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
                   onClick={() => setTranscript(SAMPLE_VOICE_PHRASE)}
-                  className="h-9 px-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"
+                  className="h-auto min-h-8 whitespace-normal py-1.5 text-left text-primary"
                 >
-                  <Sparkles className="mr-1 size-3.5" aria-hidden="true" />
+                  <Sparkle size={16} aria-hidden="true" />
                   Điền nhanh câu ví dụ: &ldquo;{SAMPLE_VOICE_PHRASE}&rdquo;
                 </Button>
               </div>
@@ -324,8 +341,8 @@ export function VoiceTermsDrawer({
 
             <TabsContent value="manual" className="mt-4 space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="manual-net-input" className="text-sm font-bold text-slate-900">
-                  1. Tiền thực nhận về tài khoản của bạn (VND)
+                <Label htmlFor="manual-net-input" className="text-sm font-medium text-foreground">
+                  Tiền thực nhận về tài khoản của bạn (VND)
                 </Label>
                 <NumericFormat
                   id="manual-net-input"
@@ -337,17 +354,17 @@ export function VoiceTermsDrawer({
                   decimalScale={0}
                   inputMode="numeric"
                   placeholder="Ví dụ: 8.500.000"
-                  className="h-12 text-base font-semibold tabular-nums"
+                  className="tabular-nums"
                   onValueChange={(v) => setNetReceived(v.floatValue)}
                 />
-                <p className="text-xs text-slate-600 min-h-4">
+                <p className="text-xs text-muted-foreground min-h-4">
                   {netReceived ? vndToVietnameseWords(netReceived) : "Số tiền thực sự cộng vào tài khoản"}
                 </p>
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="manual-repay-input" className="text-sm font-bold text-slate-900">
-                  2. Tổng số tiền bạn phải trả lại (VND)
+                <Label htmlFor="manual-repay-input" className="text-sm font-medium text-foreground">
+                  Tổng số tiền bạn phải trả lại (VND)
                 </Label>
                 <NumericFormat
                   id="manual-repay-input"
@@ -359,17 +376,17 @@ export function VoiceTermsDrawer({
                   decimalScale={0}
                   inputMode="numeric"
                   placeholder="Ví dụ: 12.000.000"
-                  className="h-12 text-base font-semibold tabular-nums"
+                  className="tabular-nums"
                   onValueChange={(v) => setTotalRepay(v.floatValue)}
                 />
-                <p className="text-xs text-slate-600 min-h-4">
+                <p className="text-xs text-muted-foreground min-h-4">
                   {totalRepay ? vndToVietnameseWords(totalRepay) : "Cộng hết các kỳ trả + phí dịch vụ"}
                 </p>
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="manual-days-input" className="text-sm font-bold text-slate-900">
-                  3. Thời gian vay (bao nhiêu ngày?)
+                <Label htmlFor="manual-days-input" className="text-sm font-medium text-foreground">
+                  Thời gian vay (bao nhiêu ngày?)
                 </Label>
                 <NumericFormat
                   id="manual-days-input"
@@ -379,10 +396,10 @@ export function VoiceTermsDrawer({
                   decimalScale={0}
                   inputMode="numeric"
                   placeholder="Ví dụ: 30"
-                  className="h-12 text-base font-semibold tabular-nums"
+                  className="tabular-nums"
                   onValueChange={(v) => setDays(v.floatValue)}
                 />
-                <p className="text-xs text-slate-600 min-h-4">
+                <p className="text-xs text-muted-foreground min-h-4">
                   {formatDaysToVietnamese(days)}
                 </p>
               </div>
@@ -390,20 +407,19 @@ export function VoiceTermsDrawer({
           </Tabs>
 
           {errorMsg && (
-            <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-800">
-              {errorMsg}
-            </p>
+            <Alert variant="danger">{errorMsg}</Alert>
           )}
 
-          <DrawerFooter className="px-0 pt-2 pb-4">
+          <DrawerFooter className="p-0 pt-2">
             <Button
               type="submit"
               disabled={isSubmitting}
-              className="h-14 w-full rounded-xl bg-slate-950 text-lg font-bold text-white hover:bg-slate-800"
+              size="lg"
+              className="w-full"
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 className="mr-2 size-5 animate-spin" aria-hidden="true" />
+                  <CircleNotch size={20} className="animate-spin" aria-hidden="true" />
                   Đang tính lãi suất thật...
                 </>
               ) : (

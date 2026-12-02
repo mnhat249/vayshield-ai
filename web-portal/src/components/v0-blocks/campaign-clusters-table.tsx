@@ -10,7 +10,7 @@ import {
   type ColumnDef,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowUpDown, FileSearch, Search } from "lucide-react";
+import { ArrowsDownUp, FileMagnifyingGlass, MagnifyingGlass } from "@phosphor-icons/react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,14 +35,14 @@ const TRAP_LABELS: Record<ScamTrap, string> = {
   TRAP_3_LOAN_RECALL: "Bẫy 3 · Gọi điện đòi hoàn tiền",
 };
 
-function severityBadgeClass(level: SeverityLevel): string {
+function severityBadgeVariant(level: SeverityLevel): "danger" | "caution" | "safe" {
   switch (level) {
     case "CRITICAL_WAVE":
-      return "bg-red-600 text-white hover:bg-red-600";
+      return "danger";
     case "ELEVATED":
-      return "bg-orange-600 text-white hover:bg-orange-600";
+      return "caution";
     default:
-      return "bg-amber-600 text-white hover:bg-amber-600";
+      return "safe";
   }
 }
 
@@ -69,17 +69,17 @@ export function CampaignClustersTable({
           return (
             <div className="space-y-1 max-w-md whitespace-normal">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-semibold text-slate-100">
+                <span className="font-medium text-foreground">
                   {item.campaign_label}
                 </span>
                 {item.is_simulated_seed && (
-                  <Badge className="bg-amber-950 text-amber-300 border border-amber-700 text-[11px]">
+                  <Badge variant="caution">
                     [Dữ liệu Mô phỏng Thực tiễn]
                   </Badge>
                 )}
               </div>
-              <p className="text-xs text-slate-400">
-                Đơn vị bị nhái: <strong className="text-slate-200">{item.impersonated_lender ?? "Chưa xác định"}</strong> · {TRAP_LABELS[item.dominant_scam_trap]}
+              <p className="text-xs text-muted-foreground">
+                Đơn vị bị nhái: <span className="text-foreground">{item.impersonated_lender ?? "Chưa xác định"}</span> · {TRAP_LABELS[item.dominant_scam_trap]}
               </p>
             </div>
           );
@@ -93,14 +93,14 @@ export function CampaignClustersTable({
             variant="ghost"
             size="sm"
             onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-            className="-ml-2 text-slate-300 hover:bg-slate-800 hover:text-white"
+            className="-ml-2 text-xs"
           >
             Mức độ
-            <ArrowUpDown className="ml-1 size-3.5" aria-hidden="true" />
+            <ArrowsDownUp size={14} aria-hidden="true" />
           </Button>
         ),
         cell: ({ row }) => (
-          <Badge className={severityBadgeClass(row.original.severity_level)}>
+          <Badge variant={severityBadgeVariant(row.original.severity_level)}>
             {row.original.severity_level}
           </Badge>
         ),
@@ -117,9 +117,9 @@ export function CampaignClustersTable({
                 variant="outline"
                 size="xs"
                 onClick={() => onSelectMuleNode(n.node_id)}
-                className="border-slate-700 bg-slate-900 font-mono text-xs text-sky-300 hover:bg-slate-800 hover:text-sky-200"
+                className="font-mono"
               >
-                <FileSearch className="mr-1 size-3" aria-hidden="true" />
+                <FileMagnifyingGlass size={12} aria-hidden="true" />
                 {n.masked_account_display} ({n.distinct_device_quorum})
               </Button>
             ))}
@@ -130,7 +130,7 @@ export function CampaignClustersTable({
         accessorKey: "last_seen_at",
         header: "Cập nhật gần nhất",
         cell: ({ row }) => (
-          <span className="font-mono text-xs text-slate-300 tabular-nums">
+          <span className="font-mono text-xs tabular-nums text-muted-foreground">
             {new Date(row.original.last_seen_at).toLocaleString("vi-VN", {
               hour: "2-digit",
               minute: "2-digit",
@@ -159,8 +159,9 @@ export function CampaignClustersTable({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="relative flex-1 min-w-[220px] max-w-sm">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400"
+          <MagnifyingGlass
+            size={16}
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
           />
           <Input
@@ -168,7 +169,7 @@ export function CampaignClustersTable({
             onChange={(e) => setGlobalFilter(e.target.value)}
             placeholder="Tìm theo thương hiệu, chiến dịch..."
             aria-label="Tìm kiếm cụm chiến dịch"
-            className="h-10 border-slate-700 bg-slate-900 pl-9 text-sm text-slate-100 placeholder:text-slate-400"
+            className="pl-9"
           />
         </div>
 
@@ -180,11 +181,6 @@ export function CampaignClustersTable({
               size="sm"
               variant={severityFilter === lvl ? "default" : "outline"}
               onClick={() => setSeverityFilter(lvl)}
-              className={
-                severityFilter === lvl
-                  ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                  : "border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white"
-              }
             >
               {lvl === "ALL" ? "Tất cả" : lvl}
             </Button>
@@ -192,13 +188,13 @@ export function CampaignClustersTable({
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-800 bg-slate-900/70">
+      <div className="overflow-hidden rounded-lg border">
         <Table>
-          <TableHeader className="bg-slate-900">
+          <TableHeader className="bg-muted">
             {table.getHeaderGroups().map((hg) => (
-              <TableRow key={hg.id} className="border-slate-800 hover:bg-transparent">
+              <TableRow key={hg.id} className="hover:bg-transparent">
                 {hg.headers.map((header) => (
-                  <TableHead key={header.id} className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  <TableHead key={header.id} className="px-3 text-xs font-medium text-muted-foreground">
                     {header.isPlaceholder
                       ? null
                       : flexRender(header.column.columnDef.header, header.getContext())}
@@ -209,19 +205,16 @@ export function CampaignClustersTable({
           </TableHeader>
           <TableBody>
             {table.getRowModel().rows.length === 0 ? (
-              <TableRow className="border-slate-800">
-                <TableCell colSpan={columns.length} className="h-24 text-center text-slate-400">
+              <TableRow>
+                <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
                   Không tìm thấy chiến dịch phù hợp bộ lọc.
                 </TableCell>
               </TableRow>
             ) : (
               table.getRowModel().rows.map((row) => (
-                <TableRow
-                  key={row.id}
-                  className="border-slate-800 hover:bg-slate-800/60"
-                >
+                <TableRow key={row.id} className="h-11 hover:bg-muted/50">
                   {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id} className="py-3 text-slate-200">
+                    <TableCell key={cell.id} className="px-3 py-3 text-sm">
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}
                     </TableCell>
                   ))}

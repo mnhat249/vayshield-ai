@@ -98,3 +98,4 @@ Không cấp quyền ghi production cho MCP.
 
 ## 10. Bài học đã rút ra (thêm vào mỗi khi Claude làm sai)
 - Máy dev không có Docker/Postgres/Redis: dùng `uv` + fakeredis; test Postgres thật chạy trên GitHub Actions (`@pytest.mark.pg`).
+- Utility Tailwind tự đặt tên `text-*` (vd. `text-display`) bị package `cn`/tailwind-merge coi là màu và nuốt mất khi gộp với `text-danger` → đặt tên kiểu chữ là `type-*`; design-guard test chặn tái phạm.

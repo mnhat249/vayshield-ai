@@ -2,20 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { motion } from "motion/react";
 import { NumericFormat } from "react-number-format";
-import {
-  ArrowRight,
-  Calculator,
-  Camera,
-  CheckCircle,
-  FirstAidKit,
-  Microphone,
-  ShieldCheck,
-  Sparkle,
-  WarningOctagon,
-} from "@phosphor-icons/react";
+import { ArrowRight, CaretRight, Microphone, Warning } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FileDropzonePro } from "@/components/craft/file-dropzone-pro";
 import { VoiceTermsDrawer } from "@/components/v0-blocks/voice-terms-drawer";
 import { useJourneyBootstrap } from "@/hooks/useJourneyBootstrap";
@@ -31,9 +27,8 @@ import { VerdictReceiptCard } from "./verdict-receipt-card";
 type InputMode = "photo" | "manual";
 
 /**
- * Màn hình chính người mới dùng app (/):
- * - 0 giây mở lên hiểu ngay, KHÔNG bị Modal chặn.
- * - 3 lối chọn nhu cầu đời thường + Khung tải ảnh Pro + Nhập nhanh 3 số + 3 mẫu thực tế 1 chạm.
+ * Màn hình chính (/): công cụ kiểm tra hợp đồng là trọng tâm,
+ * kèm lối vào cấp cứu, ví dụ mẫu và nhập nhanh số liệu.
  */
 export function AuditWorkbench({
   onAuditCompleted,
@@ -110,14 +105,41 @@ export function AuditWorkbench({
     onAuditCompleted?.(false);
   };
 
+  const toneBadge = (tone: string) =>
+    tone === "red" ? "danger" : tone === "green" ? "safe" : "caution";
+  const toneText = (tone: string) =>
+    tone === "red" ? "text-danger" : tone === "green" ? "text-safe" : "text-caution";
+
+  const manualFields = [
+    {
+      id: "manual-nominal",
+      label: "Số tiền ghi trên hợp đồng (VND)",
+      value: manualNominal,
+      set: setManualNominal,
+      hint: vndToVietnameseWords(manualNominal),
+    },
+    {
+      id: "manual-net",
+      label: "Số tiền bạn thực nhận (VND)",
+      value: manualNet,
+      set: setManualNet,
+      hint: vndToVietnameseWords(manualNet),
+    },
+    {
+      id: "manual-repay",
+      label: "Tổng tiền phải trả, gốc và lãi (VND)",
+      value: manualRepay,
+      set: setManualRepay,
+      hint: vndToVietnameseWords(manualRepay),
+    },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Đang chạy SSE 5 pha */}
+    <div className="space-y-8 lg:space-y-10">
       {(state.status === "sanitizing" || state.status === "streaming") && (
         <SseTimeline completedStepCount={state.completedStepCount} status={state.status} />
       )}
 
-      {/* Đã có Phán Quyết Tài Chính */}
       {isDone && state.result && (
         <VerdictReceiptCard
           result={state.result}
@@ -131,344 +153,187 @@ export function AuditWorkbench({
         />
       )}
 
-      {/* Trạng thái lỗi có lối thoát 1 chạm (không bao giờ chết luồng) */}
+      {/* Lỗi luôn có lối thoát 1 chạm */}
       {state.status === "error" && (
-        <div className="surface-paper rounded-2xl border-2 border-[#F3CFA3] bg-[#FEF6EB] p-5 space-y-3">
-          <div className="flex items-start gap-3">
-            <WarningOctagon size={24} weight="duotone" className="mt-0.5 shrink-0 text-[#B45309]" />
-            <div>
-              <h3 className="text-base font-extrabold text-foreground">
-                Ảnh hơi khó đọc hoặc kết nối đang bận
-              </h3>
-              <p className="mt-1 text-sm text-foreground/85">
-                {state.errorMessage ||
-                  "Bạn không cần chờ: hãy nhập nhanh 3 con số vay, thực nhận và phải trả — VayShield tính ngay trong 1 giây."}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
+        <Alert variant="caution" className="space-y-3 px-4 py-4">
+          <Warning size={16} weight="regular" />
+          <AlertTitle className="type-heading">Ảnh khó đọc hoặc kết nối đang bận</AlertTitle>
+          <AlertDescription className="text-foreground/85">
+            {state.errorMessage ||
+              "Bạn không cần chờ: nhập số tiền vay, thực nhận và phải trả, VayShield tính ngay."}
+          </AlertDescription>
+          <div className="col-span-2 flex flex-wrap gap-2 pt-1">
+            <Button
               onClick={() => {
                 reset();
                 setInputMode("manual");
               }}
-              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#0B4F4A] px-4 text-sm font-bold text-white hover:bg-[#083D39]"
             >
-              <Calculator size={18} weight="duotone" />
-              Chuyển sang nhập nhanh 3 con số
-            </button>
-            <button
-              type="button"
-              onClick={handleResetAll}
-              className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-white px-4 text-sm font-bold text-foreground hover:bg-secondary"
-            >
+              Nhập số tiền thay thế
+            </Button>
+            <Button variant="outline" onClick={handleResetAll}>
               Chọn ảnh khác
-            </button>
+            </Button>
           </div>
-        </div>
+        </Alert>
       )}
 
-      {/* Trạng thái mở đầu (0 giây, KHÔNG bị Modal chặn!) */}
       {state.status === "idle" && (
         <>
-          {/* Hero Editorial Ấm Áp */}
           <section className="space-y-3">
-            <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-border bg-white px-3.5 py-1.5 text-xs font-semibold text-muted-foreground shadow-2xs">
-              <span className="inline-flex items-center gap-1 font-bold text-[#0B4F4A]">
-                <CheckCircle size={15} weight="fill" />
-                Miễn phí & Ẩn danh
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>Không lưu ảnh gốc</span>
-              <span aria-hidden="true">·</span>
-              <span>Không giữ tiền / OTP</span>
-            </div>
-
-            <h1 className="text-2xl sm:text-[32px] font-extrabold tracking-tight text-foreground leading-[1.2]">
-              Đừng vội ký hay chuyển tiền —{" "}
-              <span className="text-[#0B4F4A]">kiểm tra hợp đồng vay</span> trong 10 giây
-            </h1>
-            <p className="max-w-2xl text-sm sm:text-base leading-relaxed text-muted-foreground">
-              Chọn việc bạn cần hỗ trợ ngay bên dưới. VayShield tự tính lãi thực tế theo luật Việt
-              Nam, phát hiện bẫy thu phí mở khóa và bảo vệ bạn cùng gia đình trong 24 giờ sau khi
-              nhận tiền.
+            <h1 className="type-display text-foreground">Kiểm tra hợp đồng vay trước khi ký</h1>
+            <p className="max-w-prose text-base text-muted-foreground">
+              VayShield tính lãi thật theo luật Việt Nam, phát hiện phí ẩn và bẫy thu phí trước khi
+              bạn chuyển tiền.
             </p>
           </section>
 
-          {/* 3 Lối Chọn Nhu Cầu Lớn (Origin UI Choice Cards) */}
-          <section aria-label="Chọn nhu cầu nhanh" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <button
-              type="button"
-              onClick={() => {
-                setInputMode("photo");
-                document.getElementById("audit-input-card")?.scrollIntoView({ behavior: "smooth" });
-              }}
-              className="group surface-paper flex flex-col items-start rounded-2xl p-4 text-left transition-all hover:border-[#0B4F4A]/50 hover:shadow-md"
-            >
-              <span className="flex size-10 items-center justify-center rounded-xl bg-[#E7F3F1] text-[#0B4F4A]">
-                <Camera size={22} weight="duotone" />
-              </span>
-              <p className="mt-3 text-sm font-extrabold text-foreground">
-                1. Tôi sắp vay tiền
-              </p>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Chụp ảnh hợp đồng hoặc nhập 3 con số để soi lãi thật & phí ẩn trước khi ký.
-              </p>
-            </button>
+          <Link
+            href="/triage"
+            className="flex items-center justify-between gap-3 rounded-md border-l-4 border-l-danger bg-danger-soft px-4 py-3 text-sm"
+          >
+            <span className="text-foreground">
+              Đã lỡ chuyển tiền cho bên cho vay?{" "}
+              <span className="font-medium text-danger">Mở cấp cứu 60 phút</span>
+            </span>
+            <ArrowRight size={16} weight="regular" className="shrink-0 text-danger" />
+          </Link>
 
-            <Link
-              href="/shield"
-              className="group surface-paper flex flex-col items-start rounded-2xl p-4 text-left transition-all hover:border-[#0B4F4A]/50 hover:shadow-md"
+          <Card id="audit-input-card">
+            <Tabs
+              value={inputMode}
+              onValueChange={(v) => setInputMode(v as InputMode)}
+              className="gap-4 px-(--card-spacing)"
             >
-              <span className="flex size-10 items-center justify-center rounded-xl bg-[#ECF8F3] text-[#157F5C]">
-                <ShieldCheck size={22} weight="duotone" />
-              </span>
-              <p className="mt-3 flex items-center gap-1 text-sm font-extrabold text-foreground">
-                2. Vừa nhận giải ngân
-                <ArrowRight size={14} weight="bold" className="text-[#0B4F4A] transition-transform group-hover:translate-x-0.5" />
-              </p>
-              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                Bật Khiên 24h & ghép người thân (không lộ số tiền) để chặn cuộc gọi lừa chuyển lại.
-              </p>
-            </Link>
-
-            <Link
-              href="/triage"
-              className="group surface-paper flex flex-col items-start rounded-2xl border-[#F2C3BB] bg-[#FDF2F0]/65 p-4 text-left transition-all hover:border-[#C83E2B] hover:shadow-md"
-            >
-              <span className="flex size-10 items-center justify-center rounded-xl bg-[#C83E2B] text-white">
-                <FirstAidKit size={22} weight="duotone" />
-              </span>
-              <p className="mt-3 flex items-center gap-1 text-sm font-extrabold text-[#C83E2B]">
-                3. Lỡ chuyển tiền rồi!
-                <ArrowRight size={14} weight="bold" className="transition-transform group-hover:translate-x-0.5" />
-              </p>
-              <p className="mt-1 text-xs leading-relaxed text-foreground/80">
-                Mở Cấp Cứu 60 Phút Vàng: gọi khóa tài khoản 18 ngân hàng & xuất PDF tố giác ngay.
-              </p>
-            </Link>
-          </section>
-
-          {/* Khung Kiểm Tra Chính: Ảnh/QR · Nhập 3 số · Giọng nói */}
-          <section id="audit-input-card" className="surface-paper rounded-3xl p-5 sm:p-6 space-y-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
-              <div className="inline-flex rounded-xl border border-border bg-[#F4F0E8] p-1">
-                <button
-                  type="button"
-                  onClick={() => setInputMode("photo")}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-bold transition-all",
-                    inputMode === "photo"
-                      ? "bg-white text-[#0B4F4A] shadow-2xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  <Camera size={17} weight="duotone" />
-                  Tải / Chụp ảnh
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setInputMode("manual")}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs sm:text-sm font-bold transition-all",
-                    inputMode === "manual"
-                      ? "bg-white text-[#0B4F4A] shadow-2xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  <Calculator size={17} weight="duotone" />
-                  Nhập nhanh 3 con số
-                </button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <TabsList>
+                  <TabsTrigger value="photo">Ảnh hợp đồng</TabsTrigger>
+                  <TabsTrigger value="manual">Nhập số tiền</TabsTrigger>
+                </TabsList>
+                <Button variant="ghost" onClick={() => setVoiceOpen(true)}>
+                  <Microphone size={16} weight="regular" />
+                  Dùng giọng nói
+                </Button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setVoiceOpen(true)}
-                className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-white px-3.5 text-xs sm:text-sm font-bold text-foreground transition-colors hover:border-[#0B4F4A]/40 hover:bg-[#FAF8F4]"
-              >
-                <Microphone size={18} weight="duotone" className="text-[#0B4F4A]" />
-                Nói bằng giọng nói
-              </button>
-            </div>
-
-            {inputMode === "photo" ? (
-              <div className="space-y-4">
+              <TabsContent value="photo" className="space-y-4">
                 <FileDropzonePro files={files} onFilesChange={setFiles} />
-
-                <button
-                  type="button"
+                <Button
+                  size="lg"
+                  className="w-full"
                   onClick={() => void handleRunPhotoAudit()}
                   disabled={files.length === 0}
-                  className={cn(
-                    "inline-flex h-13 w-full items-center justify-center gap-2 rounded-2xl text-base font-extrabold transition-all",
-                    files.length > 0
-                      ? "bg-[#0B4F4A] text-white shadow-sm hover:bg-[#083D39]"
-                      : "cursor-not-allowed bg-[#E7E2D7] text-muted-foreground"
-                  )}
                 >
-                  <ShieldCheck size={22} weight="fill" />
-                  {files.length > 0
-                    ? `Bắt đầu kiểm tra ${files.length} trang ảnh ngay`
-                    : "Chọn ít nhất 1 ảnh ở khung trên (hoặc bấm mẫu thử bên dưới)"}
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleManualSubmit} className="space-y-4">
-                <p className="text-sm text-muted-foreground">
-                  Không cần chụp ảnh — chỉ cần điền 3 con số nhân viên cho vay nói với bạn để biết
-                  lãi suất thật ngay lập tức:
-                </p>
+                  {files.length > 0 ? "Kiểm tra hợp đồng" : "Chọn ảnh để kiểm tra"}
+                </Button>
+              </TabsContent>
 
-                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-                  <label className="space-y-1.5 text-xs font-bold text-foreground">
-                    <span>1. Số tiền ghi trên hợp đồng (VND)</span>
-                    <NumericFormat
-                      value={manualNominal}
-                      thousandSeparator="."
-                      decimalSeparator=","
-                      onValueChange={(v) => setManualNominal(v.floatValue ?? 0)}
-                      className="h-12 w-full rounded-xl border border-input bg-[#FAF8F4] px-3.5 tabular-nums-mono text-base font-bold focus:border-[#0B4F4A] focus:bg-white focus:outline-none"
-                    />
-                    <span className="block text-[11px] font-medium text-muted-foreground">
-                      {vndToVietnameseWords(manualNominal)}
-                    </span>
-                  </label>
+              <TabsContent value="manual">
+                <form onSubmit={handleManualSubmit} className="space-y-4">
+                  <p className="text-sm text-muted-foreground">
+                    Không cần ảnh. Điền các số bên cho vay đã nói với bạn để biết lãi suất thật.
+                  </p>
 
-                  <label className="space-y-1.5 text-xs font-bold text-foreground">
-                    <span>2. Số tiền bạn THỰC NHẬN về túi (VND)</span>
-                    <NumericFormat
-                      value={manualNet}
-                      thousandSeparator="."
-                      decimalSeparator=","
-                      onValueChange={(v) => setManualNet(v.floatValue ?? 0)}
-                      className="h-12 w-full rounded-xl border border-input bg-[#FAF8F4] px-3.5 tabular-nums-mono text-base font-bold focus:border-[#0B4F4A] focus:bg-white focus:outline-none"
-                    />
-                    <span className="block text-[11px] font-medium text-muted-foreground">
-                      {vndToVietnameseWords(manualNet)}
-                    </span>
-                  </label>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {manualFields.map((f) => (
+                      <div key={f.id} className="space-y-1.5">
+                        <Label htmlFor={f.id}>{f.label}</Label>
+                        <NumericFormat
+                          id={f.id}
+                          customInput={Input}
+                          value={f.value}
+                          thousandSeparator="."
+                          decimalSeparator=","
+                          inputMode="numeric"
+                          className="tabular-nums"
+                          onValueChange={(v) => f.set(v.floatValue ?? 0)}
+                        />
+                        <p className="text-xs text-muted-foreground">{f.hint}</p>
+                      </div>
+                    ))}
 
-                  <label className="space-y-1.5 text-xs font-bold text-foreground">
-                    <span>3. Tổng tiền phải trả cả gốc lẫn lãi (VND)</span>
-                    <NumericFormat
-                      value={manualRepay}
-                      thousandSeparator="."
-                      decimalSeparator=","
-                      onValueChange={(v) => setManualRepay(v.floatValue ?? 0)}
-                      className="h-12 w-full rounded-xl border border-input bg-[#FAF8F4] px-3.5 tabular-nums-mono text-base font-bold focus:border-[#0B4F4A] focus:bg-white focus:outline-none"
-                    />
-                    <span className="block text-[11px] font-medium text-muted-foreground">
-                      {vndToVietnameseWords(manualRepay)}
-                    </span>
-                  </label>
-
-                  <label className="space-y-1.5 text-xs font-bold text-foreground">
-                    <span>4. Thời hạn trả (tính bằng ngày)</span>
-                    <NumericFormat
-                      value={manualDays}
-                      decimalScale={0}
-                      onValueChange={(v) => setManualDays(v.floatValue ?? 1)}
-                      className="h-12 w-full rounded-xl border border-input bg-[#FAF8F4] px-3.5 tabular-nums-mono text-base font-bold focus:border-[#0B4F4A] focus:bg-white focus:outline-none"
-                    />
-                    <span className="block text-[11px] font-medium text-muted-foreground">
-                      Tương đương {formatDaysToVietnamese(manualDays)}
-                    </span>
-                  </label>
-                </div>
-
-                <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-border bg-[#FAF8F4] px-3.5 py-3 text-sm font-semibold text-foreground">
-                  <input
-                    type="checkbox"
-                    checked={manualUpfront}
-                    onChange={(e) => setManualUpfront(e.target.checked)}
-                    className="size-4 accent-[#C83E2B]"
-                  />
-                  Bên cho vay đòi chuyển tiền phí/cọc trước rồi mới giải ngân
-                </label>
-
-                <button
-                  type="submit"
-                  className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-2xl bg-[#0B4F4A] px-5 text-base font-extrabold text-white shadow-sm transition-colors hover:bg-[#083D39]"
-                >
-                  <Calculator size={20} weight="duotone" />
-                  Tính lãi suất thật & kiểm tra dấu hiệu lừa đảo
-                </button>
-              </form>
-            )}
-          </section>
-
-          {/* 3 Thẻ Mẫu Thực Tế 1 Chạm (Thay hoàn toàn công tắc "Dùng thử" gây hiểu lầm!) */}
-          <section className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Sparkle size={18} weight="duotone" className="text-[#0B4F4A]" />
-                <h2 className="text-sm font-extrabold text-foreground">
-                  Chưa có ảnh trong máy? Bấm xem thử ngay 3 tình huống thực tế
-                </h2>
-              </div>
-              <span className="hidden sm:inline text-xs font-medium text-muted-foreground">
-                Chạy thật qua động cơ toán học
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {bootstrap.quick_samples.map((sample) => {
-                const isRed = sample.tone === "red";
-                const isGreen = sample.tone === "green";
-                return (
-                  <motion.button
-                    key={sample.sample_id}
-                    type="button"
-                    whileHover={{ y: -2 }}
-                    whileTap={{ scale: 0.99 }}
-                    onClick={() => void handleRunSample(sample.sample_id)}
-                    className="surface-paper group flex flex-col justify-between rounded-2xl p-4 text-left transition-all hover:border-[#0B4F4A]/45"
-                  >
-                    <div>
-                      <span
-                        className={cn(
-                          "inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-extrabold",
-                          isRed
-                            ? "bg-[#FDF2F0] text-[#C83E2B]"
-                            : isGreen
-                              ? "bg-[#ECF8F3] text-[#157F5C]"
-                              : "bg-[#FEF6EB] text-[#B45309]"
-                        )}
-                      >
-                        {sample.badge_vi}
-                      </span>
-                      <p className="mt-2.5 text-sm font-extrabold leading-snug text-foreground">
-                        {sample.title_vi}
-                      </p>
-                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                        {sample.subtitle_vi}
+                    <div className="space-y-1.5">
+                      <Label htmlFor="manual-days">Thời hạn trả (ngày)</Label>
+                      <NumericFormat
+                        id="manual-days"
+                        customInput={Input}
+                        value={manualDays}
+                        decimalScale={0}
+                        inputMode="numeric"
+                        className="tabular-nums"
+                        onValueChange={(v) => setManualDays(v.floatValue ?? 1)}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Tương đương {formatDaysToVietnamese(manualDays)}
                       </p>
                     </div>
+                  </div>
 
-                    <div className="mt-3.5 flex items-center justify-between border-t border-border/70 pt-2.5">
+                  <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+                    <input
+                      type="checkbox"
+                      checked={manualUpfront}
+                      onChange={(e) => setManualUpfront(e.target.checked)}
+                      className="size-4 accent-primary"
+                    />
+                    Bên cho vay đòi chuyển phí hoặc cọc trước khi giải ngân
+                  </label>
+
+                  <Button type="submit" size="lg" className="w-full">
+                    Tính lãi thật
+                  </Button>
+                </form>
+              </TabsContent>
+            </Tabs>
+          </Card>
+
+          <section className="space-y-3">
+            <h2 className="type-title text-foreground">Chưa có hợp đồng? Thử một ví dụ</h2>
+            <Card className="gap-0 py-0">
+              <ul className="divide-y divide-border">
+                {bootstrap.quick_samples.map((sample) => (
+                  <li key={sample.sample_id}>
+                    <button
+                      type="button"
+                      onClick={() => void handleRunSample(sample.sample_id)}
+                      className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted sm:px-6"
+                    >
+                      <Badge variant={toneBadge(sample.tone)} className="shrink-0">
+                        {sample.badge_vi}
+                      </Badge>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium text-foreground">
+                          {sample.title_vi}
+                        </span>
+                        <span className="block text-sm text-muted-foreground">
+                          {sample.subtitle_vi}
+                        </span>
+                      </span>
                       <span
                         className={cn(
-                          "tabular-nums-mono text-[11px] font-extrabold",
-                          isRed ? "text-[#C83E2B]" : isGreen ? "text-[#157F5C]" : "text-[#B45309]"
+                          "shrink-0 text-sm font-medium tabular-nums",
+                          toneText(sample.tone)
                         )}
                       >
                         {sample.highlight_metric_vi}
                       </span>
-                      <span className="inline-flex items-center gap-1 text-xs font-bold text-[#0B4F4A] group-hover:underline">
-                        Thử ngay
-                        <ArrowRight size={13} weight="bold" />
-                      </span>
-                    </div>
-                  </motion.button>
-                );
-              })}
-            </div>
+                      <CaretRight size={16} weight="regular" className="shrink-0 text-muted-foreground" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Card>
           </section>
+
+          <p className="text-sm text-muted-foreground">
+            Vừa nhận tiền giải ngân?{" "}
+            <Link href="/shield" className="font-medium text-primary underline-offset-4 hover:underline">
+              Bật Khiên 24h
+            </Link>
+          </p>
         </>
       )}
 
-      {/* Ngăn kéo đọc miệng / ghi âm điều khoản */}
       <VoiceTermsDrawer
         open={voiceOpen}
         onOpenChange={setVoiceOpen}

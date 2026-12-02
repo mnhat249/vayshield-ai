@@ -2,32 +2,28 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { motion } from "motion/react";
 import { NumericFormat } from "react-number-format";
 import {
   ArrowCounterClockwise,
-  Calculator,
   CheckCircle,
   FirstAidKit,
-  Gavel,
   PencilSimpleLine,
   PhoneCall,
   QrCode,
   ShieldCheck,
   SpeakerHigh,
-  StopCircle,
+  Stop,
   WarningOctagon,
   Warning,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { AprComparisonBars, CashflowGapCard } from "@/components/craft/comparison-bars";
 import { NumberTicker } from "@/components/craft/number-ticker";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 import type { CompletedAuditResult } from "@/hooks/useSseContractAudit";
 import { DAILY_WAGE_PRESETS, VERDICT_COPY, type TrafficTone } from "@/lib/microcopy";
 import type { QuickCalculateRequest, RecalculateRequest } from "@/lib/sse-types";
@@ -50,37 +46,36 @@ function toneTheme(tone: TrafficTone) {
   switch (tone) {
     case "red":
       return {
-        border: "border-[#F2C3BB]",
-        bannerBg: "bg-[#FDF2F0]",
-        badgeBg: "bg-[#C83E2B] text-white",
-        accentText: "text-[#C83E2B]",
+        strip: "border-l-danger",
+        badge: "danger" as const,
+        accentText: "text-danger",
         Icon: WarningOctagon,
       };
     case "orange":
     case "amber":
       return {
-        border: "border-[#F3CFA3]",
-        bannerBg: "bg-[#FEF6EB]",
-        badgeBg: "bg-[#B45309] text-white",
-        accentText: "text-[#B45309]",
+        strip: "border-l-caution",
+        badge: "caution" as const,
+        accentText: "text-caution",
         Icon: Warning,
       };
     case "green":
       return {
-        border: "border-[#B2E0CE]",
-        bannerBg: "bg-[#ECF8F3]",
-        badgeBg: "bg-[#157F5C] text-white",
-        accentText: "text-[#157F5C]",
+        strip: "border-l-safe",
+        badge: "safe" as const,
+        accentText: "text-safe",
         Icon: CheckCircle,
       };
   }
 }
 
+const inputClass =
+  "h-11 w-full rounded-md border border-input bg-card px-3 text-base tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:h-10 sm:text-sm";
+
 /**
- * Thẻ Biên Lai Phán Quyết Tài Chính (cảm hứng Maybe Finance + Wise + NumberFlow):
- * - Con số lăn cơ học (APR %, ngày công mất) + thanh chọn mức ngày công ngay tại chỗ.
- * - Biểu đồ so sánh với Trần Luật 20% / Ngưỡng Hình Sự 100%.
- * - Không bao giờ có ngõ cụt: luôn mở sẵn bước bảo vệ kế tiếp (Khiên 24h hoặc Cấp cứu 60 Phút).
+ * Biên lai phán quyết: một thẻ duy nhất, từ trên xuống gồm
+ * kết luận, lãi suất thực tế, các con số chính, so sánh với luật,
+ * căn cứ pháp lý và bước bảo vệ kế tiếp (không bao giờ là ngõ cụt).
  */
 export function VerdictReceiptCard({
   result,
@@ -163,28 +158,19 @@ export function VerdictReceiptCard({
   };
 
   return (
-    <motion.article
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25 }}
-      className={cn("surface-paper overflow-hidden rounded-3xl border-2", theme.border)}
-    >
-      {/* Phần đầu biên lai: Màu đèn giao thông ấm + tiêu đề tiếng Việt đời thường */}
-      <div className={cn("border-b border-border/80 p-5 sm:p-6", theme.bannerBg)}>
+    <Card className={cn("gap-0 border-l-4 p-0", theme.strip)}>
+      <div className="space-y-4 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-extrabold tracking-wide",
-              theme.badgeBg
-            )}
-          >
-            <ToneIcon size={16} weight="fill" />
+          <Badge variant={theme.badge}>
+            <ToneIcon size={14} weight="fill" aria-hidden="true" />
             {copy.badgeLabel}
-          </span>
+          </Badge>
 
-          <div className="flex items-center gap-2">
-            <button
+          <div className="flex items-center gap-1">
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 if (isSpeaking) {
                   onStopSpeak();
@@ -192,308 +178,272 @@ export function VerdictReceiptCard({
                   void onSpeak(verdict.tts_voice_script || copy.plainAdvice, { force: true });
                 }
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-white px-3 text-xs font-bold text-foreground shadow-2xs transition-colors hover:bg-secondary"
             >
               {isSpeaking ? (
                 <>
-                  <StopCircle size={16} weight="fill" className="text-[#C83E2B]" />
+                  <Stop size={16} aria-hidden="true" />
                   Dừng đọc
                 </>
               ) : (
                 <>
-                  <SpeakerHigh size={16} weight="duotone" className="text-[#0B4F4A]" />
+                  <SpeakerHigh size={16} aria-hidden="true" />
                   Nghe đọc to
                 </>
               )}
-            </button>
-            <button
-              type="button"
-              onClick={onReset}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border bg-white px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <ArrowCounterClockwise size={15} weight="bold" />
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={onReset}>
+              <ArrowCounterClockwise size={16} aria-hidden="true" />
               Kiểm tra mới
-            </button>
+            </Button>
           </div>
         </div>
 
-        <h2 className="mt-4 text-2xl sm:text-[26px] font-extrabold tracking-tight text-foreground leading-snug">
-          {copy.plainTitle}
-        </h2>
-        <p className="mt-2 text-sm sm:text-base leading-relaxed text-foreground/85">
-          {copy.plainAdvice}
-        </p>
+        <h2 className="type-heading text-foreground">{copy.plainTitle}</h2>
+
+        <div>
+          <p className="text-sm text-muted-foreground">
+            Lãi suất thực tế (gồm mọi phí ẩn)
+          </p>
+          <div className={cn("mt-1 type-figure", theme.accentText)}>
+            {isInfiniteApr ? (
+              <span>Vô cực (∞)</span>
+            ) : aprPercent !== null ? (
+              <NumberTicker value={aprPercent} suffix="%" decimals={1} />
+            ) : (
+              <span className="type-title text-caution">Cần thêm số tiền trả</span>
+            )}
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {isInfiniteApr
+              ? "Bắt đóng tiền trước khi giải ngân = 100% dấu hiệu lừa đảo."
+              : "Quy đổi chuẩn 365 ngày theo dòng tiền thực nhận về tay."}
+          </p>
+        </div>
+
+        <p className="max-w-prose text-base text-foreground">{copy.plainAdvice}</p>
 
         {fields?.claimed_lender && (
-          <p className="mt-3 text-xs font-semibold text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             Đơn vị ghi trên giấy tờ:{" "}
-            <span className="font-bold text-foreground">{fields.claimed_lender}</span>
+            <span className="font-medium text-foreground">{fields.claimed_lender}</span>
             {result.computedInMs ? ` · Tính lại trong ${result.computedInMs}ms` : ""}
           </p>
         )}
-      </div>
 
-      {/* Thân biên lai: 2 chỉ số lõi lăn số cơ học (NumberFlow) */}
-      <div className="space-y-5 p-5 sm:p-6">
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          {/* Ô 1: Lãi suất thực tế */}
-          <div className="rounded-2xl border border-border bg-[#FAF8F4] p-4">
-            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Lãi suất thực tế (gồm mọi phí ẩn)
-            </p>
-            <div className={cn("mt-2 text-3xl sm:text-4xl font-extrabold tracking-tight", theme.accentText)}>
-              {isInfiniteApr ? (
-                <span className="tabular-nums-mono">Vô cực (∞)</span>
-              ) : aprPercent !== null ? (
-                <NumberTicker value={aprPercent} suffix="%" decimals={1} />
-              ) : (
-                <span className="text-xl text-[#B45309]">Cần thêm số tiền trả</span>
-              )}
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {isInfiniteApr
-                ? "Bắt đóng tiền trước khi giải ngân = 100% dấu hiệu lừa đảo."
-                : "Quy đổi chuẩn 365 ngày theo dòng tiền thực nhận về tay."}
-            </p>
-          </div>
+        <Separator />
 
-          {/* Ô 2: Quy đổi ngày công lao động + nút chọn mức ngày công tại chỗ */}
-          <div className="rounded-2xl border border-border bg-[#FAF8F4] p-4">
-            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              Tiền lãi & phí tương đương
-            </p>
-            <div className="mt-2 flex items-baseline gap-1.5 text-3xl sm:text-4xl font-extrabold tracking-tight text-foreground">
-              {liveWorkdays > 0 ? (
-                <>
-                  <NumberTicker value={liveWorkdays} decimals={1} />
-                  <span className="text-base font-bold text-muted-foreground">ngày công</span>
-                </>
-              ) : (
-                <span className="text-xl font-bold text-[#0B4F4A]">
-                  {isInfiniteApr ? "Mất trắng phí cọc" : "Nhẹ gánh chi phí"}
-                </span>
-              )}
+        <div className="space-y-1">
+          <CashflowGapCard
+            nominalVnd={fields?.nominal_principal_vnd ?? null}
+            netDisbursedVnd={fields?.net_disbursed_vnd ?? null}
+            upfrontFeeVnd={fields?.upfront_fee_amount_vnd ?? null}
+          >
+            <div className="grid grid-cols-[1fr_auto] items-baseline gap-4 py-2.5">
+              <dt className="text-sm text-muted-foreground">Tiền lãi & phí tương đương</dt>
+              <dd className="flex items-baseline justify-end gap-1.5 text-right text-sm font-medium tabular-nums">
+                {liveWorkdays > 0 ? (
+                  <>
+                    <NumberTicker value={liveWorkdays} decimals={1} />
+                    <span className="text-muted-foreground">ngày công</span>
+                  </>
+                ) : (
+                  <span className={isInfiniteApr ? "text-danger" : "text-safe"}>
+                    {isInfiniteApr ? "Mất trắng phí cọc" : "Nhẹ gánh chi phí"}
+                  </span>
+                )}
+              </dd>
             </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-muted-foreground">Ngày công của bạn:</span>
-              {DAILY_WAGE_PRESETS.map((preset) => (
-                <button
-                  key={preset.value}
-                  type="button"
-                  onClick={() => setDailyWageVnd(preset.value)}
-                  className={cn(
-                    "rounded-lg border px-2 py-0.5 text-[11px] font-bold transition-colors",
-                    dailyWageVnd === preset.value
-                      ? "border-[#0B4F4A] bg-[#0B4F4A] text-white"
-                      : "border-border bg-white text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {preset.value / 1000}k
-                </button>
-              ))}
-            </div>
+          </CashflowGapCard>
+          <div className="flex flex-wrap items-center gap-1.5 pt-2">
+            <span className="text-xs text-muted-foreground">Ngày công của bạn:</span>
+            {DAILY_WAGE_PRESETS.map((preset) => (
+              <Button
+                key={preset.value}
+                type="button"
+                size="sm"
+                variant={dailyWageVnd === preset.value ? "default" : "outline"}
+                onClick={() => setDailyWageVnd(preset.value)}
+              >
+                {preset.value / 1000}k
+              </Button>
+            ))}
           </div>
         </div>
 
-        {/* Đối chiếu tiền danh nghĩa vs thực nhận */}
-        <CashflowGapCard
-          nominalVnd={fields?.nominal_principal_vnd ?? null}
-          netDisbursedVnd={fields?.net_disbursed_vnd ?? null}
-          upfrontFeeVnd={fields?.upfront_fee_amount_vnd ?? null}
-        />
-
-        {/* Cảnh báo VietQR tài khoản cá nhân / Mule Quorum */}
         {vietqr?.found && (
-          <div className="flex items-start gap-3 rounded-2xl border-2 border-[#F2C3BB] bg-[#FDF2F0] p-4">
-            <QrCode size={26} weight="duotone" className="mt-0.5 shrink-0 text-[#C83E2B]" />
-            <div className="text-sm">
-              <p className="font-extrabold text-[#C83E2B]">
-                Phát hiện mã QR chuyển khoản tới tài khoản {vietqr.masked_account ?? "cá nhân"}
-                {vietqr.mule_quorum_hit ? " — Đã bị nhiều người cảnh báo lừa đảo!" : ""}
-              </p>
-              <p className="mt-1 text-xs leading-relaxed text-foreground/85">
-                Tuyệt đối không quét mã QR chuyển khoản vào số tài khoản cá nhân để &ldquo;xác minh&rdquo;
-                hay &ldquo;mở khóa khoản vay&rdquo;.
-              </p>
-            </div>
-          </div>
+          <Alert variant="danger">
+            <QrCode size={20} aria-hidden="true" />
+            <p className="font-medium text-danger">
+              Phát hiện mã QR chuyển khoản tới tài khoản {vietqr.masked_account ?? "cá nhân"}
+              {vietqr.mule_quorum_hit ? " — đã bị nhiều người cảnh báo lừa đảo." : ""}
+            </p>
+            <p className="text-sm text-foreground">
+              Tuyệt đối không quét mã QR chuyển khoản vào số tài khoản cá nhân để &ldquo;xác minh&rdquo;
+              hay &ldquo;mở khóa khoản vay&rdquo;.
+            </p>
+          </Alert>
         )}
 
-        {/* Tổng đài chính thức để kiểm chứng nếu nghi mạo danh */}
         {verdict.official_hotline_verify && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#B2E0CE] bg-[#ECF8F3] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-[#157F5C]">
+              <p className="text-sm text-muted-foreground">
                 Tổng đài chính thức đã đối chiếu NHNN
               </p>
-              <p className="mt-0.5 tabular-nums-mono text-lg font-extrabold text-foreground">
-                {verdict.official_hotline_verify}
-              </p>
+              <p className="type-heading tabular-nums">{verdict.official_hotline_verify}</p>
             </div>
             <a
               href={`tel:${verdict.official_hotline_verify.replace(/\s+/g, "")}`}
-              className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#0B4F4A] px-4 text-sm font-bold text-white hover:bg-[#083D39]"
+              className={buttonVariants({ variant: "outline", size: "lg" })}
             >
-              <PhoneCall size={18} weight="fill" />
+              <PhoneCall size={20} aria-hidden="true" />
               Gọi kiểm chứng ngay
             </a>
           </div>
         )}
 
-        {/* Biểu đồ so sánh ngưỡng luật Việt Nam (Tremor-style) */}
+        <Separator />
+
         <AprComparisonBars realAprPercent={aprPercent} isAdvanceFeeScam={isInfiniteApr} />
 
-        {/* Sửa 3 con số nếu ảnh mờ hoặc muốn tự thử lại */}
-        <div className="rounded-2xl border border-border bg-card">
-          <button
+        <Separator />
+
+        <div className="space-y-3">
+          <Button
             type="button"
+            variant="ghost"
+            size="sm"
+            aria-expanded={showEditForm}
             onClick={() => setShowEditForm((v) => !v)}
-            className="flex w-full items-center justify-between gap-2 px-4 py-3.5 text-left text-sm font-bold text-foreground hover:bg-[#FAF8F4] rounded-2xl transition-colors"
+            className="-ml-3 h-auto min-h-8 whitespace-normal py-1.5 text-left"
           >
-            <span className="flex items-center gap-2">
-              <PencilSimpleLine size={18} weight="duotone" className="text-[#0B4F4A]" />
-              Số liệu chưa khớp? Tự sửa nhanh 3 ô để tính lại trong 1 giây
-            </span>
-            <span className="text-xs font-semibold text-[#0B4F4A]">
+            <PencilSimpleLine size={16} aria-hidden="true" />
+            Số liệu chưa khớp? Sửa nhanh 3 ô để tính lại
+            <span className="ml-1 text-xs text-primary">
               {showEditForm ? "Thu gọn" : "Mở ô sửa"}
             </span>
-          </button>
+          </Button>
 
           {showEditForm && (
-            <form onSubmit={handleRecalcSubmit} className="space-y-4 border-t border-border p-4">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="space-y-1.5 text-xs font-bold text-foreground">
+            <form onSubmit={handleRecalcSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <label className="space-y-1.5 text-sm font-medium text-foreground">
                   <span>Số tiền ghi trên hợp đồng (VND)</span>
                   <NumericFormat
                     value={nominalInput}
                     thousandSeparator="."
                     decimalSeparator=","
                     onValueChange={(v) => setNominalInput(v.floatValue ?? 0)}
-                    className="h-11 w-full rounded-xl border border-input bg-[#FAF8F4] px-3 tabular-nums-mono text-sm font-bold focus:border-[#0B4F4A] focus:bg-white focus:outline-none"
+                    className={inputClass}
                   />
-                  <span className="block text-[11px] font-medium text-muted-foreground">
+                  <span className="block text-xs font-normal text-muted-foreground">
                     {vndToVietnameseWords(nominalInput)}
                   </span>
                 </label>
 
-                <label className="space-y-1.5 text-xs font-bold text-foreground">
-                  <span>Số tiền bạn THỰC NHẬN (VND)</span>
+                <label className="space-y-1.5 text-sm font-medium text-foreground">
+                  <span>Số tiền bạn thực nhận (VND)</span>
                   <NumericFormat
                     value={netInput}
                     thousandSeparator="."
                     decimalSeparator=","
                     onValueChange={(v) => setNetInput(v.floatValue ?? 0)}
-                    className="h-11 w-full rounded-xl border border-input bg-[#FAF8F4] px-3 tabular-nums-mono text-sm font-bold focus:border-[#0B4F4A] focus:bg-white focus:outline-none"
+                    className={inputClass}
                   />
-                  <span className="block text-[11px] font-medium text-muted-foreground">
+                  <span className="block text-xs font-normal text-muted-foreground">
                     {vndToVietnameseWords(netInput)}
                   </span>
                 </label>
 
-                <label className="space-y-1.5 text-xs font-bold text-foreground">
+                <label className="space-y-1.5 text-sm font-medium text-foreground">
                   <span>Tổng số tiền phải trả lại (VND)</span>
                   <NumericFormat
                     value={repayInput}
                     thousandSeparator="."
                     decimalSeparator=","
                     onValueChange={(v) => setRepayInput(v.floatValue ?? 0)}
-                    className="h-11 w-full rounded-xl border border-input bg-[#FAF8F4] px-3 tabular-nums-mono text-sm font-bold focus:border-[#0B4F4A] focus:bg-white focus:outline-none"
+                    className={inputClass}
                   />
-                  <span className="block text-[11px] font-medium text-muted-foreground">
+                  <span className="block text-xs font-normal text-muted-foreground">
                     {vndToVietnameseWords(repayInput)}
                   </span>
                 </label>
 
-                <label className="space-y-1.5 text-xs font-bold text-foreground">
+                <label className="space-y-1.5 text-sm font-medium text-foreground">
                   <span>Thời hạn vay (số ngày)</span>
                   <NumericFormat
                     value={daysInput}
                     decimalScale={0}
                     onValueChange={(v) => setDaysInput(v.floatValue ?? 1)}
-                    className="h-11 w-full rounded-xl border border-input bg-[#FAF8F4] px-3 tabular-nums-mono text-sm font-bold focus:border-[#0B4F4A] focus:bg-white focus:outline-none"
+                    className={inputClass}
                   />
-                  <span className="block text-[11px] font-medium text-muted-foreground">
+                  <span className="block text-xs font-normal text-muted-foreground">
                     Tương đương {formatDaysToVietnamese(daysInput)}
                   </span>
                 </label>
               </div>
 
-              <button
-                type="submit"
-                disabled={isRecalculating}
-                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#0B4F4A] px-5 text-sm font-bold text-white transition-colors hover:bg-[#083D39] disabled:opacity-60"
-              >
-                <Calculator size={18} weight="duotone" />
-                {isRecalculating ? "Đang tính lại..." : "Tính lại lãi thực tế ngay"}
-              </button>
+              <Button type="submit" size="lg" disabled={isRecalculating} className="w-full sm:w-auto">
+                {isRecalculating ? "Đang tính lại..." : "Tính lại lãi thực tế"}
+              </Button>
             </form>
           )}
         </div>
 
-        {/* Căn cứ pháp lý trích dẫn xác thực */}
         {verdict.cited_clauses && verdict.cited_clauses.length > 0 && (
-          <Accordion className="rounded-2xl border border-border bg-[#FAF8F4] px-4">
-            <AccordionItem value="legal-basis" className="border-none">
-              <AccordionTrigger className="py-3.5 text-sm font-bold text-foreground hover:no-underline">
-                <span className="flex items-center gap-2">
-                  <Gavel size={18} weight="duotone" className="text-[#0B4F4A]" />
-                  Căn cứ pháp luật Việt Nam ({verdict.cited_clauses.length} điều khoản đối chiếu)
-                </span>
-              </AccordionTrigger>
-              <AccordionContent className="pb-4 space-y-2">
+          <>
+            <Separator />
+            <div className="space-y-2">
+              <p className="type-heading">
+                Căn cứ pháp luật ({verdict.cited_clauses.length} điều khoản đối chiếu)
+              </p>
+              <ul className="space-y-2">
                 {verdict.cited_clauses.map((clause) => (
-                  <div
-                    key={clause.code}
-                    className="rounded-xl border border-border bg-white px-3.5 py-2.5 text-xs"
-                  >
-                    <span className="tabular-nums-mono font-bold text-[#0B4F4A]">{clause.code}</span>
-                    <p className="mt-0.5 font-medium text-foreground">{clause.title}</p>
-                  </div>
+                  <li key={clause.code} className="flex items-start gap-2 text-sm">
+                    <ToneIcon
+                      size={16}
+                      aria-hidden="true"
+                      className={cn("mt-0.5 shrink-0", theme.accentText)}
+                    />
+                    <span>
+                      <span className="font-mono text-xs text-muted-foreground">{clause.code}</span>
+                      <span className="block text-foreground">{clause.title}</span>
+                    </span>
+                  </li>
                 ))}
-              </AccordionContent>
-            </AccordionItem>
-          </Accordion>
+              </ul>
+            </div>
+          </>
         )}
 
-        {/* Hành động tiếp theo (Zero-Dead-End) */}
-        <div className="flex flex-col gap-2.5 pt-2 sm:flex-row">
+        <Separator />
+
+        <div className="flex flex-col gap-2 sm:flex-row">
           {copy.primaryActionKind === "stop_and_triage" ? (
             <>
-              <Link
-                href="/triage"
-                className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#C83E2B] px-5 text-sm font-extrabold text-white shadow-xs transition-colors hover:bg-[#A93121]"
-              >
-                <FirstAidKit size={20} weight="fill" />
-                Đã lỡ chuyển tiền? Cấp cứu 60 Phút Vàng
+              <Link href="/triage" className={cn(buttonVariants({ size: "lg" }), "sm:flex-1")}>
+                <FirstAidKit size={20} aria-hidden="true" />
+                Đã lỡ chuyển tiền? Cấp cứu 60 phút
               </Link>
-              <Link
-                href="/shield"
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-border bg-white px-5 text-sm font-bold text-foreground transition-colors hover:bg-secondary"
-              >
-                <ShieldCheck size={20} weight="duotone" className="text-[#0B4F4A]" />
-                Bật Khiên 24h phòng bị gọi lừa
+              <Link href="/shield" className={buttonVariants({ variant: "outline", size: "lg" })}>
+                <ShieldCheck size={20} aria-hidden="true" />
+                Bật Khiên 24h
               </Link>
             </>
           ) : (
             <>
-              <Link
-                href="/shield"
-                className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[#0B4F4A] px-5 text-sm font-extrabold text-white shadow-xs transition-colors hover:bg-[#083D39]"
-              >
-                <ShieldCheck size={20} weight="fill" />
-                Bật Khiên Bảo Vệ 24h & Mời Người Thân
+              <Link href="/shield" className={cn(buttonVariants({ size: "lg" }), "sm:flex-1")}>
+                <ShieldCheck size={20} aria-hidden="true" />
+                Bật Khiên 24h & mời người thân
               </Link>
-              <Link
-                href="/triage"
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 text-sm font-bold text-muted-foreground transition-colors hover:text-foreground"
-              >
-                <FirstAidKit size={18} weight="duotone" />
+              <Link href="/triage" className={buttonVariants({ variant: "outline", size: "lg" })}>
+                <FirstAidKit size={20} aria-hidden="true" />
                 Cấp cứu 60 phút
               </Link>
             </>
           )}
         </div>
       </div>
-    </motion.article>
+    </Card>
   );
 }

@@ -31,9 +31,9 @@ export default function HomePage() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto max-w-6xl space-y-5 p-6">
-          <Skeleton className="h-14 w-full rounded-2xl" />
-          <Skeleton className="h-80 w-full rounded-3xl" />
+        <div className="mx-auto max-w-5xl space-y-5 p-6">
+          <Skeleton className="h-14 w-full rounded-lg" />
+          <Skeleton className="h-80 w-full rounded-lg" />
         </div>
       }
     >

@@ -2,14 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { Command } from "cmdk";
-import {
-  Bank,
-  CheckCircle,
-  Copy,
-  MagnifyingGlass,
-  PhoneCall,
-} from "@phosphor-icons/react";
+import { Check, Copy, MagnifyingGlass, Phone } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { buttonVariants, Button } from "@/components/ui/button";
 import { VERIFIED_NAPAS_BANKS, type VerifiedBankOption } from "@/lib/microcopy";
 import { cn } from "@/lib/utils";
 
@@ -40,8 +35,8 @@ interface BankCommandPickerProps {
 }
 
 /**
- * Hộp tìm nhanh 18 ngân hàng NAPAS bằng cmdk (pacocoursey/cmdk).
- * Người đang hoảng loạn chỉ cần gõ "vcb", "mb", "tcb" là thấy ngay số tổng đài xác thực & gọi 1 chạm.
+ * Tìm nhanh 18 ngân hàng NAPAS bằng cmdk: gõ "vcb", "mb", "tcb" là thấy số tổng đài
+ * đã đối chiếu, bấm gọi 1 chạm.
  */
 export function BankCommandPicker({
   selectedBin,
@@ -64,74 +59,66 @@ export function BankCommandPicker({
   };
 
   return (
-    <div className="space-y-3">
-      {/* Thẻ gọi khẩn cấp lớn nhất của ngân hàng đang chọn */}
+    <div className="space-y-4">
       {selectedBank && (
-        <div className="rounded-2xl border-2 border-[#C83E2B]/35 bg-[#FDF2F0] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#C83E2B] text-white">
-                <Bank size={26} weight="duotone" />
-              </div>
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-[#C83E2B]">
-                  Tổng đài chính thức đã đối chiếu · BIN {selectedBank.bin}
-                </p>
-                <p className="text-lg font-extrabold text-foreground">
-                  {selectedBank.shortName}
-                </p>
-                <p className="tabular-nums-mono text-xl font-extrabold text-[#C83E2B]">
-                  {selectedBank.hotline}
-                </p>
-              </div>
-            </div>
+        <div className="space-y-3">
+          <div>
+            <p className="text-xs font-medium text-muted-foreground">
+              Tổng đài chính thức đã đối chiếu · BIN {selectedBank.bin}
+            </p>
+            <p className="type-title">{selectedBank.shortName}</p>
+            <p className="type-title tabular-nums text-danger">{selectedBank.hotline}</p>
+          </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <a
-                href={`tel:${selectedBank.hotline.replace(/\s+/g, "")}`}
-                className="inline-flex h-12 items-center gap-2 rounded-xl bg-[#C83E2B] px-5 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[#A93121]"
-              >
-                <PhoneCall size={20} weight="fill" />
-                Gọi khóa tài khoản ngay
-              </a>
-              <button
-                type="button"
-                onClick={() => void handleCopyHotline(selectedBank)}
-                className="inline-flex h-12 items-center gap-1.5 rounded-xl border border-[#F2C3BB] bg-white px-3.5 text-sm font-semibold text-[#C83E2B] transition-colors hover:bg-[#FDF2F0]"
-              >
-                <Copy size={18} weight="duotone" />
-                Chép số
-              </button>
-            </div>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <a
+              href={`tel:${selectedBank.hotline.replace(/\s+/g, "")}`}
+              className={cn(
+                buttonVariants({ variant: "destructive", size: "lg" }),
+                "w-full sm:w-auto"
+              )}
+            >
+              <Phone size={20} />
+              Gọi khóa tài khoản ngay
+            </a>
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              className="w-full sm:w-auto"
+              onClick={() => void handleCopyHotline(selectedBank)}
+            >
+              <Copy size={20} />
+              Chép số
+            </Button>
           </div>
         </div>
       )}
 
-      {/* Hộp tìm kiếm CMDK */}
       <Command
-        className="overflow-hidden rounded-2xl border border-border bg-card shadow-xs"
+        className="overflow-hidden rounded-lg border bg-popover text-popover-foreground"
         shouldFilter={true}
       >
-        <div className="flex items-center gap-2.5 border-b border-border px-3.5 py-2.5">
-          <MagnifyingGlass size={20} weight="duotone" className="shrink-0 text-muted-foreground" />
+        <div className="flex items-center gap-2 border-b px-3">
+          <MagnifyingGlass size={20} className="shrink-0 text-muted-foreground" />
           <Command.Input
             value={query}
             onValueChange={setQuery}
             placeholder="Gõ tên ngân hàng của bạn (VD: VCB, MB, Techcombank, BIDV...)"
-            className="h-9 w-full bg-transparent text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none"
+            className="h-11 w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery("")}
-              className="text-xs font-semibold text-muted-foreground hover:text-foreground"
+              className="text-xs font-medium text-muted-foreground hover:text-foreground"
             >
               Xóa
             </button>
           )}
         </div>
 
-        <Command.List className="max-h-60 overflow-y-auto p-1.5">
+        <Command.List className="max-h-60 overflow-y-auto p-1">
           <Command.Empty className="py-6 text-center text-sm text-muted-foreground">
             Không thấy ngân hàng khớp &ldquo;{query}&rdquo;. Hãy gọi số in mặt sau thẻ ATM của bạn.
           </Command.Empty>
@@ -144,33 +131,19 @@ export function BankCommandPicker({
                 value={searchValue}
                 onSelect={() => onSelect(bank)}
                 className={cn(
-                  "flex cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-sm transition-colors aria-selected:bg-secondary",
-                  active && "bg-[#E7F3F1] text-[#0B4F4A]"
+                  "flex h-11 cursor-pointer items-center justify-between gap-3 rounded-md px-3 text-sm transition-colors aria-selected:bg-accent aria-selected:text-accent-foreground",
+                  active && "bg-accent text-accent-foreground"
                 )}
               >
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className={cn(
-                      "flex size-8 items-center justify-center rounded-lg border text-xs font-bold tabular-nums-mono",
-                      active
-                        ? "border-[#0B4F4A]/30 bg-[#0B4F4A] text-white"
-                        : "border-border bg-secondary/70 text-foreground"
-                    )}
-                  >
-                    {bank.shortName.slice(0, 3).toUpperCase()}
-                  </span>
-                  <div>
-                    <p className="font-bold leading-tight">{bank.shortName}</p>
-                    <p className="text-xs text-muted-foreground tabular-nums-mono">
-                      Tổng đài: {bank.hotline}
-                    </p>
-                  </div>
-                </div>
-                {active ? (
-                  <CheckCircle size={20} weight="fill" className="text-[#0B4F4A]" />
-                ) : (
-                  <span className="text-xs font-semibold text-muted-foreground">Chọn</span>
-                )}
+                <span className="flex items-center gap-2">
+                  {active ? (
+                    <Check size={16} weight="bold" className="shrink-0 text-primary" />
+                  ) : (
+                    <Phone size={16} className="shrink-0 text-muted-foreground" />
+                  )}
+                  <span className="font-medium">{bank.shortName}</span>
+                </span>
+                <span className="tabular-nums text-muted-foreground">{bank.hotline}</span>
               </Command.Item>
             );
           })}

@@ -24,14 +24,14 @@ interface MuleNetworkFlowProps {
 const NODE_WIDTH = 240;
 const NODE_HEIGHT = 76;
 
-function severityColor(level: SeverityLevel): { border: string; bg: string; badge: string } {
+function severityColor(level: SeverityLevel): { border: string; bg: string } {
   switch (level) {
     case "CRITICAL_WAVE":
-      return { border: "#ef4444", bg: "#450a0a", badge: "#fca5a5" };
+      return { border: "var(--danger)", bg: "var(--danger-soft)" };
     case "ELEVATED":
-      return { border: "#f97316", bg: "#431407", badge: "#fdba74" };
+      return { border: "var(--caution)", bg: "var(--caution-soft)" };
     default:
-      return { border: "#eab308", bg: "#422006", badge: "#fde047" };
+      return { border: "var(--muted-foreground)", bg: "var(--muted)" };
   }
 }
 
@@ -70,12 +70,12 @@ export function buildMuleGraphLayout(
       },
       style: {
         width: NODE_WIDTH,
-        borderRadius: 12,
-        border: `2px solid ${colors.border}`,
+        borderRadius: 10,
+        border: `1px solid ${colors.border}`,
         background: colors.bg,
-        color: "#f8fafc",
+        color: "var(--foreground)",
         fontSize: 12,
-        fontWeight: 700,
+        fontWeight: 600,
         padding: "10px 12px",
         whiteSpace: "pre-line",
       },
@@ -99,9 +99,9 @@ export function buildMuleGraphLayout(
         style: {
           width: NODE_WIDTH,
           borderRadius: 10,
-          border: isSelected ? "2px solid #34d399" : "1px solid #475569",
-          background: isSelected ? "#064e3b" : "#0f172a",
-          color: "#f8fafc",
+          border: isSelected ? "1px solid var(--primary)" : "1px solid var(--border)",
+          background: isSelected ? "var(--accent)" : "var(--card)",
+          color: "var(--foreground)",
           fontSize: 12,
           fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
           padding: "8px 10px",
@@ -117,7 +117,7 @@ export function buildMuleGraphLayout(
         source: hubId,
         target: mNode.node_id,
         animated: cluster.severity_level === "CRITICAL_WAVE",
-        style: { stroke: colors.border, strokeWidth: 1.8 },
+        style: { stroke: colors.border, strokeWidth: 1.5 },
         markerEnd: { type: MarkerType.ArrowClosed, color: colors.border },
       });
       g.setEdge(hubId, mNode.node_id);
@@ -133,9 +133,9 @@ export function buildMuleGraphLayout(
         source: link.source_node_id,
         target: link.target_node_id,
         label: RELATION_LABELS[link.relation] ?? link.relation,
-        labelStyle: { fill: "#cbd5e1", fontSize: 10, fontWeight: 600 },
-        labelBgStyle: { fill: "#0f172a", fillOpacity: 0.9 },
-        style: { stroke: "#38bdf8", strokeDasharray: "4 3", strokeWidth: 1.5 },
+        labelStyle: { fill: "var(--muted-foreground)", fontSize: 12, fontWeight: 500 },
+        labelBgStyle: { fill: "var(--card)", fillOpacity: 0.9 },
+        style: { stroke: "var(--muted-foreground)", strokeDasharray: "4 3", strokeWidth: 1.5 },
       });
       g.setEdge(link.source_node_id, link.target_node_id);
     }
@@ -156,11 +156,11 @@ export function buildMuleGraphLayout(
       style: {
         width: NODE_WIDTH,
         borderRadius: 10,
-        border: "2px solid #22c55e",
-        background: "#052e16",
-        color: "#f0fdf4",
+        border: "1px solid var(--safe)",
+        background: "var(--safe-soft)",
+        color: "var(--foreground)",
         fontSize: 12,
-        fontWeight: 700,
+        fontWeight: 600,
         padding: "8px 10px",
         whiteSpace: "pre-line",
         cursor: sig.mule_node_id ? "pointer" : "default",
@@ -174,7 +174,7 @@ export function buildMuleGraphLayout(
         source: src,
         target: liveId,
         animated: true,
-        style: { stroke: "#22c55e", strokeWidth: 2 },
+        style: { stroke: "var(--safe)", strokeWidth: 1.5 },
       });
       g.setEdge(src, liveId);
     }
@@ -210,7 +210,7 @@ export function MuleNetworkFlow({
   return (
     <div
       data-testid="mule-network-flow"
-      className="h-[420px] w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-950"
+      className="h-[420px] w-full overflow-hidden rounded-lg border bg-card"
     >
       <ReactFlow
         nodes={nodes}
@@ -227,14 +227,14 @@ export function MuleNetworkFlow({
         }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background color="#1e293b" gap={20} />
-        <Controls className="!bg-slate-900 !border-slate-700 [&>button]:!bg-slate-900 [&>button]:!text-slate-100 [&>button]:!border-slate-700" />
+        <Background color="var(--border)" gap={20} />
+        <Controls className="[&>button]:!border-border [&>button]:!bg-card [&>button]:!fill-foreground [&>button]:!text-foreground" />
         <MiniMap
           nodeColor={(n) =>
-            (n.data as { isClusterHub?: boolean })?.isClusterHub ? "#ef4444" : "#38bdf8"
+            (n.data as { isClusterHub?: boolean })?.isClusterHub ? "var(--danger)" : "var(--muted-foreground)"
           }
-          maskColor="rgba(2, 6, 23, 0.72)"
-          className="!bg-slate-900 !border !border-slate-700"
+          maskColor="var(--muted)"
+          className="!border !border-border !bg-card"
         />
       </ReactFlow>
     </div>
