@@ -10,9 +10,9 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
-import java.util.Arrays
 import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import vn.vayshield.data.vault.crypto.DeviceKeystoreManager
+import vn.vayshield.data.vault.db.SqlCipherPassphrasePolicy.HandoffOutcome
 
 @Entity(tableName = "protection_sessions")
 data class ProtectionSessionEntity(
@@ -104,17 +104,32 @@ abstract class VayShieldDatabase : RoomDatabase() {
     companion object {
         private const val DB_NAME = "vayshield_encrypted_vault.db"
 
+        /**
+         * Dựng kho Room mã hoá SQLCipher bằng passphrase 32 byte được bọc bởi khoá AndroidKeyStore.
+         *
+         * An toàn khoá (lỗi #5): passphrase KHÔNG bị xoá ở đây khi build thành công. Room mở DB lười
+         * (lần truy vấn đầu), và `SupportOpenHelperFactory` của `sqlcipher-android` giữ nguyên tham chiếu
+         * mảng để `sqlite3_key` lúc mở + khi pool mở thêm kết nối/mở lại. Xoá sớm → DB bị khoá bằng
+         * 32 byte 0. Mảng thuộc quyền open helper suốt vòng đời instance trả về và chỉ còn trong heap
+         * của process đến khi instance bị thu gom; chi tiết xem [SqlCipherPassphrasePolicy].
+         * Chỉ khi `build()` thất bại (factory bị bỏ, DB chưa mở) mới ghi đè 0 ngay.
+         */
         fun create(context: Context, keystore: DeviceKeystoreManager): VayShieldDatabase {
             System.loadLibrary("sqlcipher")
             val passphrase = keystore.getOrCreateSqlCipherPassphrase()
-            val factory = SupportOpenHelperFactory(passphrase)
             return try {
+                SqlCipherPassphrasePolicy.requireUsable(passphrase)
+                val factory = SupportOpenHelperFactory(passphrase)
+                // HandoffOutcome.HANDED_TO_OPEN_HELPER: từ đây open helper sở hữu mảng, không xoá.
                 Room.databaseBuilder(context, VayShieldDatabase::class.java, DB_NAME)
                     .openHelperFactory(factory)
                     .fallbackToDestructiveMigration()
                     .build()
-            } finally {
-                Arrays.fill(passphrase, 0.toByte())
+            } catch (t: Throwable) {
+                if (SqlCipherPassphrasePolicy.mayWipeAfter(HandoffOutcome.BUILD_FAILED)) {
+                    SqlCipherPassphrasePolicy.wipe(passphrase)
+                }
+                throw t
             }
         }
     }
