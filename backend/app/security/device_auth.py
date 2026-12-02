@@ -39,6 +39,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import (
 )
 from cryptography.hazmat.primitives.serialization import load_der_public_key
 from fastapi import Depends, Request
+from fastapi.requests import HTTPConnection
 from redis.asyncio import Redis
 from sqlalchemy import text
 
@@ -205,8 +206,19 @@ async def db_device_key_resolver(device_id: UUID) -> bytes | None:
     return bytes(value) if value is not None else None
 
 
-def get_device_key_resolver() -> DeviceKeyResolver:
-    """Dependency; test override bằng resolver trong bộ nhớ."""
+def get_device_key_resolver(conn: HTTPConnection) -> DeviceKeyResolver:
+    """Dependency; ở ``APP_ENV=local`` không có DB đọc khóa từ ``InMemoryDeviceRepository``."""
+    cfg = getattr(conn.app.state, "settings", None) or get_settings()
+    if cfg.database_url is None and cfg.app_env is AppEnv.LOCAL:
+
+        async def _local_memory_resolver(device_id: UUID) -> bytes | None:
+            audit_services = getattr(conn.app.state, "audit_services", None)
+            if audit_services is None:
+                return None
+            record = await audit_services.devices.get(device_id)
+            return record.pubkey_spki if record is not None else None
+
+        return _local_memory_resolver
     return db_device_key_resolver
 
 

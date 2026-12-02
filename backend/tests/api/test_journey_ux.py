@@ -88,3 +88,116 @@ async def test_journey_quick_calculate_deterministic(client: httpx.AsyncClient) 
     assert body["apr_vn_365"] > 500
     assert body["lost_workdays"] > 10
     assert len(body["cited_clauses"]) >= 1
+
+
+async def test_local_zero_infra_ecdsa_end_to_end_never_503() -> None:
+    """Chạy thật toàn luồng ECDSA ở APP_ENV=local không Postgres/Redis/Ed25519 env → 0 lỗi 503."""
+    import base64
+    import time
+
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    from app.main import create_app
+    from app.security.device_auth import canonical_device_message
+
+    core_redis.set_redis_client(None)
+    cfg = Settings(app_env=AppEnv.LOCAL, database_url=None, redis_url=None, log_json=False)
+    local_app = create_app(cfg)
+    priv = ec.generate_private_key(ec.SECP256R1())
+    pub_b64 = base64.b64encode(
+        priv.public_key().public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+    ).decode()
+
+    def sign(device_id: str, method: str, path: str, body: bytes) -> dict[str, str]:
+        ts = int(time.time())
+        msg = canonical_device_message(method, path, ts, body)
+        sig = priv.sign(msg, ec.ECDSA(hashes.SHA256()))
+        sig_b64 = base64.urlsafe_b64encode(sig).rstrip(b"=").decode()
+        return {"X-VayShield-Device-Signature": f"v1;device_id={device_id};ts={ts};sig={sig_b64}"}
+
+    try:
+        async with (
+            local_app.router.lifespan_context(local_app),
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=local_app), base_url="http://localtest"
+            ) as c,
+        ):
+            reg = await c.post(
+                "/api/v1/devices/register",
+                json={
+                    "public_key_spki_b64": pub_b64,
+                    "platform_type": "WEB_PWA",
+                    "app_version": "1.0.0",
+                    "daily_wage_vnd": 350_000,
+                    "consents": {
+                        "contract_scan": True,
+                        "shield_monitoring": True,
+                        "family_link": True,
+                    },
+                },
+            )
+            assert reg.status_code == 201, reg.text
+            dev_id = reg.json()["device_id"]
+
+            arm_body = json.dumps(
+                {
+                    "fiber_key": "default",
+                    "trigger_origin": "STATION_3_NOTIF",
+                    "amount_bucket_tier": "TIER_10M_30M",
+                    "disbursement_at": "2026-12-02T00:00:00Z",
+                    "shield_duration_hours": 24,
+                    "client_event_id": "local-e2e-arm-001",
+                }
+            ).encode()
+            arm = await c.post(
+                "/api/v1/shield/arm",
+                content=arm_body,
+                headers={
+                    "Content-Type": "application/json",
+                    **sign(dev_id, "POST", "/api/v1/shield/arm", arm_body),
+                },
+            )
+            assert arm.status_code == 200, arm.text
+
+            pair_body = json.dumps(
+                {"guardian_alias": "Con trai", "borrower_display_label": "Mẹ"}
+            ).encode()
+            pair = await c.post(
+                "/api/v1/family/pair-init",
+                content=pair_body,
+                headers={
+                    "Content-Type": "application/json",
+                    **sign(dev_id, "POST", "/api/v1/family/pair-init", pair_body),
+                },
+            )
+            assert pair.status_code == 201, pair.text
+
+            triage_body = json.dumps(
+                {
+                    "transferred_at": "2026-12-02T00:00:00Z",
+                    "victim_bank_bin": "970436",
+                    "scam_channel": "ZALO_OR_OTT",
+                }
+            ).encode()
+            triage = await c.post(
+                "/api/v1/triage/golden-hour-dossier",
+                content=triage_body,
+                headers={
+                    "Content-Type": "application/json",
+                    **sign(dev_id, "POST", "/api/v1/triage/golden-hour-dossier", triage_body),
+                },
+            )
+            assert triage.status_code == 200, triage.text
+
+            state = await c.get(
+                "/api/v1/journey/state",
+                headers=sign(dev_id, "GET", "/api/v1/journey/state", b""),
+            )
+            assert state.status_code == 200, state.text
+            assert state.json()["active_shield"]["armed"] is True
+    finally:
+        await core_redis.close_redis()
+

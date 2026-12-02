@@ -666,23 +666,36 @@ export async function downloadGoldenHourPdf(
   const encoded = new TextEncoder().encode(JSON.stringify(payload));
   const bodyBytes = new Uint8Array(new ArrayBuffer(encoded.byteLength));
   bodyBytes.set(encoded);
-  const authHeaders = await buildBorrowerAuthHeaders({
-    method: "POST",
-    pathAndQuery,
-    bodyBytes,
-    auth,
-  });
-  const res = await fetch(`${getApiBaseUrl()}${pathAndQuery}`, {
-    method: "POST",
-    headers: {
-      ...authHeaders,
-      "Content-Type": "application/json",
-      Accept: "application/pdf",
-    },
-    body: bodyBytes,
-  });
-  if (!res.ok) throw await parseErrorResponse(res);
-  return res.blob();
+
+  const attempt = async (retryOn401: boolean): Promise<Blob> => {
+    const authHeaders = await buildBorrowerAuthHeaders({
+      method: "POST",
+      pathAndQuery,
+      bodyBytes,
+      auth,
+    });
+    const res = await fetch(`${getApiBaseUrl()}${pathAndQuery}`, {
+      method: "POST",
+      headers: {
+        ...authHeaders,
+        "Content-Type": "application/json",
+        Accept: "application/pdf",
+      },
+      body: bodyBytes,
+    });
+    if (res.status === 401 && retryOn401 && !auth?.sandboxToken) {
+      await ensureRegisteredDevice({
+        dailyWageVnd: auth?.dailyWageVnd,
+        consents: auth?.consents,
+        forceNewKey: true,
+      });
+      return attempt(false);
+    }
+    if (!res.ok) throw await parseErrorResponse(res);
+    return res.blob();
+  };
+
+  return attempt(true);
 }
 
 export async function synthesizeVietnameseTts(

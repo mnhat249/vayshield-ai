@@ -14,6 +14,7 @@ T11, ghi trong "Cần quyết định"); chưa đấu thì nạp lười ở req
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Annotated
@@ -281,6 +282,10 @@ def build_services(
         if has_db
         else (SeedLegalExplainer() if settings.app_env is AppEnv.LOCAL else NullLegalExplainer())
     )
+    resolved_signer = signer or _try(lambda: Ed25519Signer.from_settings(settings), "ed25519")
+    if resolved_signer is None and settings.app_env is AppEnv.LOCAL:
+        logger.info("local_ephemeral_ed25519_signer_enabled")
+        resolved_signer = Ed25519Signer(os.urandom(32), settings.ed25519_policy_key_id)
     services = AuditServices(
         settings=settings,
         clock=clock,
@@ -295,7 +300,7 @@ def build_services(
         pipeline=gemini,
         vip_pipeline=vip,
         stt=stt,
-        signer=signer or _try(lambda: Ed25519Signer.from_settings(settings), "ed25519"),
+        signer=resolved_signer,
         indexer=indexer,
         limiter=CompositeRateLimiter.from_settings(redis, settings) if redis is not None else None,
         redis=redis,
