@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.padding
@@ -37,6 +38,14 @@ class ContractShareAuditActivity : ComponentActivity() {
                 ) { padding ->
                     ContractAuditScreen(
                         sharedImages = uris,
+                        onArmShieldRequested = {
+                            ContractAuditActions.armShield(this@ContractShareAuditActivity)
+                            Toast.makeText(
+                                this@ContractShareAuditActivity,
+                                "Đã bật Khiên 24h",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
                         modifier = Modifier.padding(padding),
                     )
                 }

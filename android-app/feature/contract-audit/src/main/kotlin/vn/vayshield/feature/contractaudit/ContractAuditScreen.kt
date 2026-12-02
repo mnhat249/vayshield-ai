@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -57,6 +59,7 @@ fun ContractAuditScreen(
     onArmShieldRequested: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     var pickedUris by remember(sharedImages) { mutableStateOf(sharedImages) }
     var showManualCalculator by remember { mutableStateOf(false) }
 
@@ -255,15 +258,34 @@ fun ContractAuditScreen(
                         text = "Tiền lãi & phí tương đương: ${"%.1f".format(r.lostWorkdays)} ngày công lao động",
                         style = MaterialTheme.typography.bodyLarge,
                     )
-                    if (!isRed) {
-                        Button(
-                            onClick = onArmShieldRequested,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF047857)),
-                        ) {
-                            Text("Bật Khiên 24h bảo vệ sau khi nhận tiền", fontWeight = FontWeight.Bold)
+                    val verdictColor = when {
+                        isRed -> VerdictColor.RED
+                        isGreen -> VerdictColor.GREEN
+                        else -> VerdictColor.YELLOW
+                    }
+                    actionsFor(verdictColor).forEach { action ->
+                        val onClick: () -> Unit = {
+                            when (action.kind) {
+                                ResultActionKind.ARM_SHIELD -> onArmShieldRequested()
+                                ResultActionKind.CALL_HOTLINE -> ContractAuditActions.dialHotline(context)
+                                ResultActionKind.RECALCULATE -> showManualCalculator = true
+                            }
+                        }
+                        val buttonModifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                        if (action.primary) {
+                            Button(
+                                onClick = onClick,
+                                modifier = buttonModifier,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF047857)),
+                            ) {
+                                Text(action.label, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            OutlinedButton(onClick = onClick, modifier = buttonModifier) {
+                                Text(action.label, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
