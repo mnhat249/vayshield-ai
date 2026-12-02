@@ -287,11 +287,14 @@ test.describe("VayShield AI Redesigned Anti-AI E2E (B2C + Guardian + Triage + B2
 
     await page.goto("/");
 
-    // Không bị Modal chào mừng chặn — thấy ngay tiêu đề & 3 lối chọn nhu cầu
+    // Không bị Modal chào mừng chặn — thấy ngay tiêu đề & lối vào cấp cứu
+    // (3 thẻ "1. Tôi sắp vay tiền" đã bị thay bằng dòng cảnh báo "Đã lỡ chuyển tiền" + thẻ công cụ + danh sách ví dụ)
     await expect(
-      page.getByText(/Đừng vội ký hay chuyển tiền/i)
+      page.getByRole("heading", { name: /Kiểm tra hợp đồng vay trước khi ký/i })
     ).toBeVisible();
-    await expect(page.getByText("1. Tôi sắp vay tiền")).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /Đã lỡ chuyển tiền cho bên cho vay\?/i })
+    ).toBeVisible();
 
     // 1 chạm vào thẻ mẫu thực tế ngay trang chủ -> Phán quyết đỏ & tổng đài FE Credit
     await page
@@ -299,7 +302,7 @@ test.describe("VayShield AI Redesigned Anti-AI E2E (B2C + Guardian + Triage + B2
       .click();
 
     await expect(
-      page.getByText("Tuyệt đối KHÔNG chuyển 1 đồng nào!")
+      page.getByText("Tuyệt đối không chuyển 1 đồng nào!")
     ).toBeVisible();
     await expect(page.getByText("1900 6535")).toBeVisible();
 
@@ -307,17 +310,17 @@ test.describe("VayShield AI Redesigned Anti-AI E2E (B2C + Guardian + Triage + B2
     await page.getByRole("button", { name: /Kiểm tra mới/i }).click();
     const fileInput = page.getByLabel("Chọn ảnh hợp đồng hoặc tin nhắn vay");
     await fileInput.setInputFiles(SAMPLE_ADVANCE_FEE);
-    await page.getByRole("button", { name: /Bắt đầu kiểm tra 1 trang ảnh ngay/i }).click();
+    await page.getByRole("button", { name: /Kiểm tra hợp đồng/i }).click();
 
     await expect(
-      page.getByText("Tuyệt đối KHÔNG chuyển 1 đồng nào!")
+      page.getByText("Tuyệt đối không chuyển 1 đồng nào!")
     ).toBeVisible();
 
     // Mở form sửa nhanh 3 ô -> tính lại thành V_RED_CRIMINAL_USURY
     await page
-      .getByRole("button", { name: /Số liệu chưa khớp\? Tự sửa nhanh 3 ô/i })
+      .getByRole("button", { name: /Số liệu chưa khớp\? Sửa nhanh 3 ô/i })
       .click();
-    await page.getByRole("button", { name: /Tính lại lãi thực tế ngay/i }).click();
+    await page.getByRole("button", { name: /Tính lại lãi thực tế/i }).click();
     await expect(
       page.getByText("Chi phí vay vượt xa mức luật cho phép!")
     ).toBeVisible();
@@ -337,11 +340,11 @@ test.describe("VayShield AI Redesigned Anti-AI E2E (B2C + Guardian + Triage + B2
 
     // 2A. Khiên 24h trên /shield
     await page.goto("/shield");
-    await page.getByRole("button", { name: /Bật Khiên Bảo Vệ 24 Giờ Ngay/i }).click();
-    await expect(page.getByText("Đang bật bảo vệ 24 giờ")).toBeVisible();
+    await page.getByRole("button", { name: /^Bật Khiên 24h$/i }).click();
+    await expect(page.getByText("Đang bảo vệ", { exact: true })).toBeVisible();
 
     // Mở Khóa Bình Tĩnh 15s & kiểm tra chặn phím Escape (EC-UX02)
-    await page.getByRole("button", { name: /Xem thử Khóa Bình Tĩnh 15s/i }).click();
+    await page.getByRole("button", { name: /Xem thử khóa 15 giây/i }).click();
     const alertDialog = page.getByRole("alertdialog");
     await expect(alertDialog).toBeVisible();
     await page.keyboard.press("Escape");
@@ -349,12 +352,12 @@ test.describe("VayShield AI Redesigned Anti-AI E2E (B2C + Guardian + Triage + B2
 
     // 2B. Cổng Người Thân (/guardian) với 6 ô Input-OTP tự điền mã từ link
     await page.goto("/guardian?code=K7M9P2");
-    await expect(page.getByText("Nhập mã 6 ký tự từ người thân")).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Nhập mã từ người thân/i })).toBeVisible();
     await expect(page.getByLabel("Mã ghép đôi 6 ký tự")).toHaveValue("K7M9P2");
 
     // 2C. Cấp cứu 60 Phút Vàng (/triage) với CMDK tìm nhanh ngân hàng
     await page.goto("/triage");
-    await expect(page.getByText(/Cấp Cứu 60 Phút Vàng/i).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Cấp cứu 60 phút/i })).toBeVisible();
     await page
       .getByPlaceholder(/Gõ tên ngân hàng của bạn/i)
       .fill("vcb");
@@ -393,7 +396,7 @@ test.describe("VayShield AI Redesigned Anti-AI E2E (B2C + Guardian + Triage + B2
     await expect(firstMuleBtn).toBeVisible();
     await firstMuleBtn.click();
     await expect(
-      page.getByText("Hồ sơ Tài khoản Mồi & Bản tin Cảnh báo")
+      page.getByText(/Hồ sơ Tài khoản Mồi/)
     ).toBeVisible();
     await page.getByRole("button", { name: /Mở niêm phong STK/ }).click();
     await expect(page.getByText(/SIMULATED-/)).toBeVisible();
@@ -401,7 +404,7 @@ test.describe("VayShield AI Redesigned Anti-AI E2E (B2C + Guardian + Triage + B2
     // 3B. Cổng Giám khảo độc lập (/demo)
     await page.goto("/demo");
     await expect(
-      page.getByText("Kịch Bản Trình Diễn 3 Bước Cho Ban Giám Khảo")
+      page.getByRole("heading", { name: /Kịch bản trình diễn 3 bước/i })
     ).toBeVisible();
 
     // 3C. Developers Portal (/developers)

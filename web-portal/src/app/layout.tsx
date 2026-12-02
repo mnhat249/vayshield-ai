@@ -8,9 +8,9 @@ import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "VayShield AI — Trợ Lý An Toàn Vay Trực Tuyến",
+  title: "VayShield AI — Trợ lý an toàn vay trực tuyến",
   description:
-    "Kiểm tra hợp đồng vay trước khi ký trong 10 giây, phát hiện lừa đảo phí trước & lãi cắt cổ, Khiên bảo vệ 24 giờ và Cấp cứu 60 Phút Vàng.",
+    "Kiểm tra hợp đồng vay trước khi ký trong 10 giây, phát hiện lừa đảo phí trước & lãi cắt cổ, Khiên bảo vệ 24 giờ và cấp cứu 60 phút.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
