@@ -42,8 +42,8 @@ from app.services.audit_pipeline.stream import StreamJob, contract_events
 
 router = APIRouter(prefix="/api/v1/audits", tags=["audits"], route_class=BodyCachingRoute)
 
-# File 4 §4.2(A): chỉ image/webp hoặc image/jpeg (client đã nén WebP ≤ 1280px).
-ALLOWED_IMAGE_TYPES: Final = frozenset({"image/jpeg", "image/webp"})
+# Hỗ trợ cả JPEG, WebP và PNG (ảnh chụp màn hình desktop/iOS/Android) — ingest.py tự chuẩn hóa.
+ALLOWED_IMAGE_TYPES: Final = frozenset({"image/jpeg", "image/webp", "image/png"})
 ALLOWED_AUDIO_TYPES: Final = frozenset(
     {"audio/webm", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/wav", "audio/x-wav"}
 )

@@ -12,6 +12,7 @@ from app.api.routes import (
     b2b,
     devices,
     family,
+    journey,
     ops,
     policies,
     sandbox,
@@ -20,7 +21,7 @@ from app.api.routes import (
     ws,
 )
 
-ROUTE_MODULES = (devices, policies, audits, shield, family, ws, triage, b2b, ops, sandbox)
+ROUTE_MODULES = (devices, policies, audits, shield, family, ws, triage, b2b, ops, sandbox, journey)
 
 api_router = APIRouter()
 for _module in ROUTE_MODULES:

@@ -64,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url=None if cfg.is_production else "/docs",
         redoc_url=None,
     )
+    app.state.settings = cfg
     install_error_handlers(app)
     # Thứ tự: middleware thêm sau nằm ngoài. CORS ngoài cùng để cả response lỗi có header CORS;
     # BodySizeLimit trong cùng (sau trace) để 413 vẫn mang trace_id.

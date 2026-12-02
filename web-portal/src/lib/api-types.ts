@@ -412,6 +412,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/journey/bootstrap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Khởi động nhanh không gian người mới (chế độ hệ thống + 3 mẫu thực tế 1 chạm) */
+        get: operations["journeyBootstrap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/journey/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Khôi phục trạng thái Khiên 24h & Người thân đã ghép cho thiết bị hiện tại */
+        get: operations["journeyState"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/journey/try-sample/{sample_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Chạy thử mẫu hợp đồng thực tế qua hạt nhân toán tài chính thật (SSE 5 pha, < 300ms) */
+        post: operations["journeyTrySample"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/journey/quick-calculate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tính nhanh lãi suất thật & phán quyết 0-LLM từ 3 con số người mới nhập tay (< 20ms) */
+        post: operations["journeyQuickCalculate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -453,6 +521,26 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ActiveShieldSnapshot
+         * @description Trạng thái Khiên 24h hiện hành của thiết bị.
+         */
+        ActiveShieldSnapshot: {
+            /**
+             * Armed
+             * @default false
+             */
+            armed: boolean;
+            /**
+             * Hsm State
+             * @default S0_IDLE
+             */
+            hsm_state: string;
+            /** Fiber Key */
+            fiber_key?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
+        };
         /**
          * AmountBucketTier
          * @description Khoảng số tiền (không lưu số lẻ — Zero-PII). File 4 chỉ nêu TIER_10M_30M; các bậc khác
@@ -787,6 +875,21 @@ export interface components {
             trace_id: string;
             /** Details */
             details?: components["schemas"]["ErrorDetail"][] | null;
+            /**
+             * User Title Vi
+             * @description Tiêu đề ngắn dễ hiểu dành cho người mới
+             */
+            user_title_vi?: string | null;
+            /**
+             * User Action Vi
+             * @description Hướng dẫn 1 câu hành động tiếp theo
+             */
+            user_action_vi?: string | null;
+            /**
+             * Recovery Action
+             * @description Mã nút giải cứu gợi ý cho giao diện
+             */
+            recovery_action?: string | null;
         };
         /**
          * ErrorCode
@@ -999,6 +1102,44 @@ export interface components {
          */
         HsmState: "S0_IDLE" | "S1_LOAN_EXPLORATION" | "S2_CONTRACT_AUDITING" | "S3_ADVANCE_FEE_HARD_STOP" | "S4_SHIELD_ARMED_24H" | "S5_CRITICAL_INTERCEPTION" | "S6_COOLING_OFF_LOCK" | "S7_ESCALATED_SCAM_CONFIRMED" | "S8_SAFE_ROUTINE_TX" | "S9_GOLDEN_HOUR_TRIAGE";
         /**
+         * JourneyBootstrapResponse
+         * @description Phản hồi khởi động 1 chạm giúp màn hình chính hiển thị tức thì không có ngõ cụt.
+         */
+        JourneyBootstrapResponse: {
+            /**
+             * Storage Mode
+             * @enum {string}
+             */
+            storage_mode: "redis" | "local_memory" | "unconfigured";
+            /**
+             * Vision Mode
+             * @enum {string}
+             */
+            vision_mode: "gemini" | "deterministic_local";
+            /** Server Ready */
+            server_ready: boolean;
+            /** Quick Samples */
+            quick_samples: components["schemas"]["QuickSampleCard"][];
+        };
+        /**
+         * JourneyStateResponse
+         * @description Đồng bộ lại mạch bảo vệ khi người dùng tải lại trang hoặc quay lại ứng dụng.
+         */
+        JourneyStateResponse: {
+            /**
+             * Device Id
+             * Format: uuid
+             */
+            device_id: string;
+            /**
+             * Storage Mode
+             * @enum {string}
+             */
+            storage_mode: "redis" | "local_memory" | "unconfigured";
+            active_shield: components["schemas"]["ActiveShieldSnapshot"];
+            linked_guardian: components["schemas"]["LinkedGuardianSnapshot"];
+        };
+        /**
          * KernelSignal
          * @description Tín hiệu đặc biệt của kernel tài chính (File 2 §4.1, bất biến phí ứng trước).
          *
@@ -1012,6 +1153,21 @@ export interface components {
          * @enum {string}
          */
         LegalCategory: "COMMERCIAL_BANK" | "LICENSED_FINCO" | "P2P_SANDBOX" | "LICENSED_PAWN_CHAIN" | "BNPL_WALLET_PROVIDER" | "UNLICENSED_OR_UNKNOWN";
+        /**
+         * LinkedGuardianSnapshot
+         * @description Trạng thái ghép đôi Người thân (Zero-Amount).
+         */
+        LinkedGuardianSnapshot: {
+            /**
+             * Linked
+             * @default false
+             */
+            linked: boolean;
+            /** Guardian Alias */
+            guardian_alias?: string | null;
+            /** Link Id */
+            link_id?: string | null;
+        };
         /**
          * LoanProductType
          * @description File 4 chỉ nêu CASH_CONSUMER_LOAN; các loại còn lại là giả định T00.
@@ -1330,6 +1486,57 @@ export interface components {
             timestamp: number;
             /** Nonce */
             nonce: string;
+        };
+        /**
+         * QuickCalculateRequest
+         * @description Tính nhanh lãi thật 0-LLM cho người mới chưa có ảnh hợp đồng hoặc muốn sửa 3 ô trực tiếp.
+         */
+        QuickCalculateRequest: {
+            /** Nominal Principal Vnd */
+            nominal_principal_vnd: number;
+            /** Net Disbursed Vnd */
+            net_disbursed_vnd: number;
+            /** Total Repayment Vnd */
+            total_repayment_vnd: number;
+            /** Tenure Days */
+            tenure_days: number;
+            /**
+             * Daily Wage Vnd
+             * @default 350000
+             */
+            daily_wage_vnd: number;
+            /** Claimed Lender Name */
+            claimed_lender_name?: string | null;
+            /**
+             * Upfront Fee Demanded
+             * @default false
+             */
+            upfront_fee_demanded: boolean;
+            /** Upfront Fee Amount Vnd */
+            upfront_fee_amount_vnd?: number | null;
+        };
+        /**
+         * QuickSampleCard
+         * @description Một kịch bản hợp đồng thực tế cho phép người mới trải nghiệm 1 chạm.
+         */
+        QuickSampleCard: {
+            /** Sample Id */
+            sample_id: string;
+            /** Badge Vi */
+            badge_vi: string;
+            /**
+             * Tone
+             * @enum {string}
+             */
+            tone: "red" | "orange" | "green";
+            /** Title Vi */
+            title_vi: string;
+            /** Subtitle Vi */
+            subtitle_vi: string;
+            /** Highlight Metric Vi */
+            highlight_metric_vi: string;
+            /** Claimed Lender */
+            claimed_lender: string;
         };
         /**
          * RealtimeRole
@@ -1661,6 +1868,17 @@ export interface components {
          * @enum {string}
          */
         TriggerOrigin: "STATION_1_APK" | "STATION_2_SCAN" | "STATION_2_VOICE" | "STATION_3_NOTIF" | "B2B_PARTNER_WEBHOOK" | "SANDBOX_SIM";
+        /**
+         * TrySampleRequest
+         * @description Tham số nhẹ khi người dùng bấm thử 1 mẫu hợp đồng thực tế.
+         */
+        TrySampleRequest: {
+            /**
+             * Daily Wage Vnd
+             * @default 350000
+             */
+            daily_wage_vnd: number;
+        };
         /** TtsRequest */
         TtsRequest: {
             /** Text Vi */
@@ -3489,6 +3707,224 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Dữ liệu không hợp lệ */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vượt giới hạn tần suất / ngân sách */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Lỗi nội bộ (JSON, không bao giờ HTML — EC-OPS23) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    journeyBootstrap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyBootstrapResponse"];
+                };
+            };
+            /** @description Dữ liệu không hợp lệ */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vượt giới hạn tần suất / ngân sách */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Lỗi nội bộ (JSON, không bao giờ HTML — EC-OPS23) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    journeyState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JourneyStateResponse"];
+                };
+            };
+            /** @description Thiếu/sai xác thực */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Dữ liệu không hợp lệ */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vượt giới hạn tần suất / ngân sách */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Lỗi nội bộ (JSON, không bao giờ HTML — EC-OPS23) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    journeyTrySample: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sample_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["TrySampleRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Luồng SSE 5 pha chạy thật trên mẫu hợp đồng chuẩn (0 LLM, < 300ms). */
+            200: {
+                headers: {
+                    "X-Accel-Buffering"?: "no";
+                    "Cache-Control"?: "no-cache, no-transform";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Không tìm thấy */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Dữ liệu không hợp lệ */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Vượt giới hạn tần suất / ngân sách */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Lỗi nội bộ (JSON, không bao giờ HTML — EC-OPS23) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    journeyQuickCalculate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuickCalculateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerdictSummary"];
                 };
             };
             /** @description Dữ liệu không hợp lệ */

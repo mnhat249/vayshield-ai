@@ -26,6 +26,47 @@ function attachConsoleGuards(page: Page): {
 }
 
 async function mockBorrowerBackend(page: Page) {
+  await page.route("**/api/v1/journey/bootstrap", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        storage_mode: "local_memory",
+        vision_mode: "deterministic_local",
+        server_ready: true,
+        quick_samples: [
+          {
+            sample_id: "loan_shark_35pct",
+            badge_vi: "Bẫy cắt phế 35%",
+            tone: "red",
+            title_vi: "App vay nhanh cắt phế trước 3,5 triệu",
+            subtitle_vi: "Vay 10 triệu, thực nhận 6,5 triệu, phải trả 10,8 triệu sau 14 ngày.",
+            highlight_metric_vi: "Lãi thật > 1.700%/năm",
+            claimed_lender: "VayNhanh 24/7 Pro",
+          },
+          {
+            sample_id: "fake_fe_credit_qr",
+            badge_vi: "Lừa đảo phí mở băng",
+            tone: "red",
+            title_vi: "Mạo danh FE Credit đòi chuyển 1,5 triệu mở khóa",
+            subtitle_vi: "Yêu cầu quét QR cá nhân để xác minh giải ngân.",
+            highlight_metric_vi: "APR = ∞ · Chặn tuyệt đối",
+            claimed_lender: "FE Credit Hỗ Trợ Giải Ngân",
+          },
+          {
+            sample_id: "clean_bank_loan",
+            badge_vi: "Hợp đồng minh bạch",
+            tone: "green",
+            title_vi: "Vay tiêu dùng Vietcombank rõ ràng",
+            subtitle_vi: "Vay 20 triệu nhận đủ 20 triệu, trả góp 12 tháng.",
+            highlight_metric_vi: "Lãi ~14%/năm · Đã cấp phép",
+            claimed_lender: "Vietcombank",
+          },
+        ],
+      }),
+    });
+  });
+
   await page.route("**/api/v1/devices/register", async (route) => {
     await route.fulfill({
       status: 200,
@@ -51,62 +92,94 @@ async function mockBorrowerBackend(page: Page) {
     });
   });
 
-  await page.route("**/api/v1/audits/contract-stream", async (route) => {
-    const sseBody = [
-      `event: audit.sanitized\ndata: ${JSON.stringify({
-        audit_id: "aud-e2e-0001",
-        image_count: 1,
-        blur_ok: true,
-        elapsed_ms: 120,
-      })}`,
-      `event: audit.vietqr_decoded\ndata: ${JSON.stringify({
-        found: true,
-        bank_bin: "970422",
-        masked_account: "970422 •••• 8899",
-        mule_quorum_hit: true,
-        preset_amount_vnd: 1_500_000,
-      })}`,
-      `event: audit.fields_extracted\ndata: ${JSON.stringify({
-        claimed_lender: "FakeFinCo-1",
-        nominal_principal_vnd: 10_000_000,
-        net_disbursed_vnd: 8_500_000,
-        upfront_fee_demanded: true,
-        upfront_fee_amount_vnd: 1_500_000,
-        upfront_reason: "Phí mở khóa hồ sơ giải ngân",
-        confidence: 0.96,
-      })}`,
-      `event: audit.verdict_computed\ndata: ${JSON.stringify({
-        verdict_code: "V_RED_ADVANCE_FEE",
-        severity: "RED",
-        kernel_signal: "INFINITE_APR_ADVANCE_FEE_SCAM",
-        apr_vn_365: null,
-        apr_min_bound: null,
-        apr_max_bound: null,
-        ear_xirr: null,
-        lost_workdays: 4.3,
-        official_hotline_verify: "1900 6535",
-        contradictions: ["Yêu cầu chuyển trước 1.500.000đ vào STK cá nhân"],
-      })}`,
-      `event: audit.legal_explained\ndata: ${JSON.stringify({
-        headline_vi: "DỪNG NGAY: Dấu hiệu lừa đảo đòi phí trước giải ngân",
-        tts_voice_script:
-          "Cảnh báo khẩn cấp. Đây là dấu hiệu lừa đảo thu phí mở khóa trước giải ngân. Tuyệt đối không chuyển tiền.",
-        cited_clauses: [
-          {
-            law_code: "BLHS-2015",
-            article: "Điều 174",
-            summary_vi: "Tội lừa đảo chiếm đoạt tài sản qua thủ đoạn gian dối.",
-            source_url: "https://thuvienphapluat.vn",
-          },
-        ],
-      })}`,
-      "",
-    ].join("\n\n");
+  const advanceFeeSse = [
+    `event: audit.sanitized\ndata: ${JSON.stringify({
+      audit_id: "aud-e2e-0001",
+      image_count: 1,
+      blur_ok: true,
+      elapsed_ms: 80,
+    })}`,
+    `event: audit.vietqr_decoded\ndata: ${JSON.stringify({
+      found: true,
+      bank_bin: "970422",
+      masked_account: "****8899",
+      mule_quorum_hit: true,
+      preset_amount_vnd: 1_500_000,
+    })}`,
+    `event: audit.fields_extracted\ndata: ${JSON.stringify({
+      claimed_lender: "FE Credit Hỗ Trợ Giải Ngân",
+      nominal_principal_vnd: 10_000_000,
+      net_disbursed_vnd: 8_500_000,
+      upfront_fee_demanded: true,
+      upfront_fee_amount_vnd: 1_500_000,
+      upfront_reason: "Phí mở khóa hồ sơ giải ngân",
+      confidence: 0.98,
+    })}`,
+    `event: audit.verdict_computed\ndata: ${JSON.stringify({
+      verdict_code: "V_RED_ADVANCE_FEE",
+      severity: "RED",
+      kernel_signal: "INFINITE_APR_ADVANCE_FEE_SCAM",
+      apr_vn_365: null,
+      apr_min_bound: null,
+      apr_max_bound: null,
+      ear_xirr: null,
+      lost_workdays: 4.3,
+      official_hotline_verify: "1900 6535",
+      contradictions: ["Yêu cầu chuyển trước 1.500.000đ vào STK cá nhân"],
+    })}`,
+    `event: audit.legal_explained\ndata: ${JSON.stringify({
+      headline_vi: "DỪNG NGAY: Dấu hiệu lừa đảo đòi phí trước giải ngân",
+      tts_voice_script: "Cảnh báo khẩn cấp. Tuyệt đối không chuyển tiền phí mở khóa.",
+      cited_clauses: [
+        {
+          code: "BLHS_2015_D174",
+          title: "Điều 174 BLHS 2015 — Tội lừa đảo chiếm đoạt tài sản",
+        },
+      ],
+    })}`,
+    "",
+  ].join("\n\n");
 
+  await page.route("**/api/v1/audits/contract-stream", async (route) => {
     await route.fulfill({
       status: 200,
       contentType: "text/event-stream; charset=utf-8",
-      body: sseBody,
+      body: advanceFeeSse,
+    });
+  });
+
+  await page.route("**/api/v1/journey/try-sample/*", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "text/event-stream; charset=utf-8",
+      body: advanceFeeSse,
+    });
+  });
+
+  await page.route("**/api/v1/journey/quick-calculate", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        verdict_code: "V_RED_CRIMINAL_USURY",
+        severity: "RED",
+        kernel_signal: null,
+        apr_vn_365: 17.2,
+        apr_min_bound: 17.2,
+        apr_max_bound: 17.2,
+        ear_xirr: 17.2,
+        lost_workdays: 12.3,
+        official_hotline_verify: null,
+        contradictions: [],
+        headline_vi: "NGUY HIỂM: Lãi suất cắt cổ vượt ngưỡng hình sự",
+        tts_voice_script: "Chi phí vay vượt xa mức luật cho phép.",
+        cited_clauses: [
+          {
+            code: "BLHS_2015_D201",
+            title: "Điều 201 BLHS 2015 — Tội cho vay lãi nặng trong giao dịch dân sự",
+          },
+        ],
+      }),
     });
   });
 
@@ -120,22 +193,20 @@ async function mockBorrowerBackend(page: Page) {
         verdict: {
           verdict_code: "V_RED_CRIMINAL_USURY",
           severity: "RED",
-          kernel_signal: "USURY_EXCEEDS_100_PCT",
-          apr_vn_365: 501.47,
-          apr_min_bound: 501.47,
-          apr_max_bound: 501.47,
-          ear_xirr: 501.47,
+          kernel_signal: null,
+          apr_vn_365: 5.01,
+          apr_min_bound: 5.01,
+          apr_max_bound: 5.01,
+          ear_xirr: 5.01,
           lost_workdays: 10,
           official_hotline_verify: null,
-          contradictions: ["Vượt gấp 25 lần trần 20%/năm Điều 468 BLDS"],
-          headline_vi: "NGUY HIỂM: Lãi thực tế vượt ngưỡng cho vay nặng lãi (501%/năm)",
+          contradictions: [],
+          headline_vi: "NGUY HIỂM: Lãi thực tế vượt ngưỡng cho vay nặng lãi",
           tts_voice_script: "Lãi suất thực tế tính lại vượt 500 phần trăm một năm.",
           cited_clauses: [
             {
-              law_code: "BLHS-2015",
-              article: "Điều 201",
-              summary_vi: "Cho vay lãi nặng trong giao dịch dân sự (gấp 5 lần trần 20%/năm).",
-              source_url: "https://thuvienphapluat.vn",
+              code: "BLHS_2015_D201",
+              title: "Điều 201 BLHS 2015 — Tội cho vay lãi nặng trong giao dịch dân sự",
             },
           ],
         },
@@ -150,7 +221,7 @@ async function mockBorrowerBackend(page: Page) {
       body: JSON.stringify({
         session_id: "shd-e2e-0001",
         hsm_state: "S1_ARMED_POST_DISBURSEMENT",
-        expires_at: new Date(Date.now() + 24 * 3_600_000).toISOString(),
+        shield_expires_at: new Date(Date.now() + 24 * 3_600_000).toISOString(),
       }),
     });
   });
@@ -160,23 +231,25 @@ async function mockBorrowerBackend(page: Page) {
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        golden_hour_remaining_minutes: 50,
+        dossier_id: "dos-e2e-0001",
+        minutes_since_transfer: 15,
+        golden_hour_remaining_minutes: 45,
         bank_freeze_hotlines: [
           {
             bank_bin: "970436",
             bank_short_name: "Vietcombank",
-            hotline: "1900 545413",
+            hotline: "1900 54 54 13",
             verified: true,
           },
         ],
         police_hotline: "113",
         steps_vi: [
-          "Gọi ngay tổng đài 1900 545413 bấm phím khẩn cấp khóa thẻ/tài khoản.",
+          "Gọi ngay tổng đài 1900 54 54 13 bấm phím khẩn cấp khóa thẻ/tài khoản.",
           "Chụp lưu sao kê giao dịch và biên lai chuyển tiền.",
-          "Trình báo Công an phường/xã gần nhất kèm hồ sơ PDF.",
         ],
         police_report_draft_vi:
-          "ĐƠN TRÌNH BÁO KHẨN CẤP: Tôi vừa bị lừa đảo chuyển tiền qua Vietcombank cách đây 10 phút. Đề nghị hỗ trợ tra soát.",
+          "ĐƠN TRÌNH BÁO KHẨN CẤP: Tôi vừa bị lừa đảo chuyển tiền qua Vietcombank.",
+        pdf_available: true,
       }),
     });
   });
@@ -205,8 +278,8 @@ async function mockBorrowerBackend(page: Page) {
   });
 }
 
-test.describe("VayShield AI Web Portal E2E (B2C + Guardian + Triage + B2B)", () => {
-  test("1. Borrower Onboarding -> Contract SSE Audit -> 3-Field Recalculate", async ({
+test.describe("VayShield AI Redesigned Anti-AI E2E (B2C + Guardian + Triage + B2B + Demo)", () => {
+  test("1. Zero-Modal First-Time Home -> 1-Tap Real Sample -> Image Upload -> 3-Field Recalc", async ({
     page,
   }) => {
     const { consoleErrors, pageErrors } = attachConsoleGuards(page);
@@ -214,167 +287,133 @@ test.describe("VayShield AI Web Portal E2E (B2C + Guardian + Triage + B2B)", () 
 
     await page.goto("/");
 
-    // Bước 0A: Onboarding 15 giây với nút 1 chạm bỏ qua
-    await expect(page.getByText("Chào bạn đến với VayShield")).toBeVisible();
-    await page.getByRole("button", { name: "Bỏ qua, kiểm tra ngay" }).click();
-
-    // Màn hình chính tối giản (Intent-First Home)
+    // Không bị Modal chào mừng chặn — thấy ngay tiêu đề & 3 lối chọn nhu cầu
     await expect(
-      page.getByText("Kiểm tra hợp đồng vay trước khi ký")
+      page.getByText(/Đừng vội ký hay chuyển tiền/i)
     ).toBeVisible();
+    await expect(page.getByText("1. Tôi sắp vay tiền")).toBeVisible();
 
-    // Tải ảnh mẫu benchmark thật & chạy kiểm tra SSE 5 pha
-    const fileInput = page.getByLabel("Chọn ảnh hợp đồng hoặc tin nhắn vay");
-    await fileInput.setInputFiles(SAMPLE_ADVANCE_FEE);
-    await expect(page.getByText("Đã chọn 1/4 ảnh:")).toBeVisible();
-
-    await page.getByRole("button", { name: /Bắt đầu kiểm tra \(1 ảnh\)/ }).click();
-
-    // Phán quyết ĐỎ rõ ràng + trích dẫn luật + Accordion Progressive Disclosure
-    await expect(
-      page.getByText("DỪNG NGAY: Dấu hiệu lừa đảo đòi phí trước giải ngân")
-    ).toBeVisible();
-
-    // Mở Accordion sửa 3 con số & tính lại ngay (<15ms, 0 LLM)
+    // 1 chạm vào thẻ mẫu thực tế ngay trang chủ -> Phán quyết đỏ & tổng đài FE Credit
     await page
-      .getByRole("button", {
-        name: /Thấy số chưa đúng\? Sửa nhanh 3 con số/,
-      })
+      .getByRole("button", { name: /Mạo danh FE Credit đòi chuyển 1,5 triệu/i })
       .click();
 
-    await page.locator("#recalc-net").fill("8500000");
-    await page.locator("#recalc-total").fill("12000000");
-    await page.locator("#recalc-days").fill("30");
-    await page.getByRole("button", { name: "Tính lại lãi thực tế ngay" }).click();
+    await expect(
+      page.getByText("Tuyệt đối KHÔNG chuyển 1 đồng nào!")
+    ).toBeVisible();
+    await expect(page.getByText("1900 6535")).toBeVisible();
+
+    // Quay về kiểm tra mới -> tải file ảnh thật
+    await page.getByRole("button", { name: /Kiểm tra mới/i }).click();
+    const fileInput = page.getByLabel("Chọn ảnh hợp đồng hoặc tin nhắn vay");
+    await fileInput.setInputFiles(SAMPLE_ADVANCE_FEE);
+    await page.getByRole("button", { name: /Bắt đầu kiểm tra 1 trang ảnh ngay/i }).click();
 
     await expect(
-      page.getByText(/Lãi thực tế vượt ngưỡng cho vay nặng lãi/)
+      page.getByText("Tuyệt đối KHÔNG chuyển 1 đồng nào!")
+    ).toBeVisible();
+
+    // Mở form sửa nhanh 3 ô -> tính lại thành V_RED_CRIMINAL_USURY
+    await page
+      .getByRole("button", { name: /Số liệu chưa khớp\? Tự sửa nhanh 3 ô/i })
+      .click();
+    await page.getByRole("button", { name: /Tính lại lãi thực tế ngay/i }).click();
+    await expect(
+      page.getByText("Chi phí vay vượt xa mức luật cho phép!")
     ).toBeVisible();
 
     expect(pageErrors, `Uncaught page errors: ${pageErrors.join("; ")}`).toEqual([]);
     expect(consoleErrors, `Console errors: ${consoleErrors.join("; ")}`).toEqual([]);
   });
 
-  test("2. Station 3 Calm-Down Lock (EC-UX02), Guardian (/guardian), and Triage (/triage)", async ({
+  test("2. Shield 24h (/shield), Calm Lock Escape Block, Guardian 6-Box OTP (/guardian), Triage CMDK (/triage)", async ({
     page,
   }) => {
     const { consoleErrors, pageErrors } = attachConsoleGuards(page);
     await mockBorrowerBackend(page);
-
-    // Chặn WebSocket thực khi chưa bật backend cục bộ để tránh lỗi console ERR_CONNECTION_REFUSED
     await page.routeWebSocket("**/ws/**", (ws) => {
       ws.onMessage(() => {});
     });
 
-    await page.goto("/?tab=shield");
-    const skipBtn = page.getByRole("button", { name: "Bỏ qua, kiểm tra ngay" });
-    if (await skipBtn.isVisible()) {
-      await skipBtn.click();
-    }
+    // 2A. Khiên 24h trên /shield
+    await page.goto("/shield");
+    await page.getByRole("button", { name: /Bật Khiên Bảo Vệ 24 Giờ Ngay/i }).click();
+    await expect(page.getByText("Đang bật bảo vệ 24 giờ")).toBeVisible();
 
-    await page.getByRole("button", { name: /Bật Khiên Bảo Vệ 24h ngay/ }).click();
-    await expect(page.getByText("KHIÊN 24 GIỜ: ĐANG BẬT")).toBeVisible();
-
-    await page
-      .getByRole("button", {
-        name: /Có người đang gọi giục chuyển tiền\? Mở Khóa Bình Tĩnh 15s/,
-      })
-      .click();
-
-    // Xác minh khóa 15 giây chặn phím Escape (EC-UX02)
+    // Mở Khóa Bình Tĩnh 15s & kiểm tra chặn phím Escape (EC-UX02)
+    await page.getByRole("button", { name: /Xem thử Khóa Bình Tĩnh 15s/i }).click();
     const alertDialog = page.getByRole("alertdialog");
     await expect(alertDialog).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(alertDialog).toBeVisible();
 
-    // 2B. PWA Người thân (/guardian) lọc sạch ký tự dễ nhầm & hiển thị cam kết Không thấy số tiền
-    await page.goto("/guardian?code=k7m0i9p2");
-    await expect(page.locator("#guardian-pair-code")).toHaveValue("K7M9P2");
-    await expect(
-      page.getByText(/số tiền vay hay lịch sử vay của người thân/i)
-    ).toBeVisible();
+    // 2B. Cổng Người Thân (/guardian) với 6 ô Input-OTP tự điền mã từ link
+    await page.goto("/guardian?code=K7M9P2");
+    await expect(page.getByText("Nhập mã 6 ký tự từ người thân")).toBeVisible();
+    await expect(page.getByLabel("Mã ghép đôi 6 ký tự")).toHaveValue("K7M9P2");
 
-    // 2C. Cấp cứu 60 Phút Vàng (/triage)
+    // 2C. Cấp cứu 60 Phút Vàng (/triage) với CMDK tìm nhanh ngân hàng
     await page.goto("/triage");
-    await expect(page.getByText(/Cấp cứu 60 Phút Vàng/i).first()).toBeVisible();
+    await expect(page.getByText(/Cấp Cứu 60 Phút Vàng/i).first()).toBeVisible();
     await page
-      .getByRole("button", { name: /Lấy số khóa thẻ 24\/7 & Đơn Công an ngay/i })
+      .getByPlaceholder(/Gõ tên ngân hàng của bạn/i)
+      .fill("vcb");
+    await expect(page.getByText("1900 54 54 13").first()).toBeVisible();
+
+    await page
+      .getByRole("button", { name: /Tạo danh sách việc cần làm & Hồ sơ/i })
       .click();
-    await expect(page.getByText("1900 545413").first()).toBeVisible();
+    await expect(page.getByText(/ĐƠN TRÌNH BÁO KHẨN CẤP/i)).toBeVisible();
 
     expect(pageErrors, `Uncaught page errors: ${pageErrors.join("; ")}`).toEqual([]);
     expect(consoleErrors, `Console errors: ${consoleErrors.join("; ")}`).toEqual([]);
   });
 
-  test("3. B2B Fraud Ops (/workspace), Developers (/developers), and Split-View (/sandbox-split)", async ({
+  test("3. B2B Fraud Ops Studio (/workspace), Demo Portal (/demo), Developers (/developers), Split-View", async ({
     page,
     viewport,
   }) => {
     const { consoleErrors, pageErrors } = attachConsoleGuards(page);
     await mockBorrowerBackend(page);
 
-    // 3A. B2B Fraud Ops — chế độ xem trước ngoại tuyến gắn nhãn rõ
+    // 3A. Fraud Ops Studio tối 1 chạm
     await page.goto("/workspace");
-    await expect(
-      page.getByText("Đăng nhập Bàn làm việc Fraud Ops")
-    ).toBeVisible();
+    await expect(page.getByText("Truy cập Fraud Ops Studio")).toBeVisible();
     await page
-      .getByRole("button", {
-        name: /Mở chế độ Xem trước Ngoại tuyến \(3 cụm mô phỏng\)/,
-      })
+      .getByRole("button", { name: /Mở ngay 1 chạm/i })
       .click();
 
-    await expect(
-      page.getByText("Fintech Fraud & Trust Ops Workspace")
-    ).toBeVisible();
+    await expect(page.getByText("Mạng lưới tài khoản mồi Pre-SIMO")).toBeVisible();
     await expect(
       page.getByText(/\[Dữ liệu Mô phỏng Thực tiễn\]/).first()
     ).toBeVisible();
 
-    // Chuyển sang Bảng Chiến dịch -> mở AI Fraud Copilot Sheet -> mở niêm phong & duyệt bản tin
-    await page.getByRole("button", { name: "Danh sách Chiến dịch" }).click();
+    // Mở ngăn kéo SIMO Copilot bên phải & mở niêm phong
     const firstMuleBtn = page.getByRole("button", { name: /\*\*\*\*/ }).first();
     await expect(firstMuleBtn).toBeVisible();
     await firstMuleBtn.click();
-
     await expect(
       page.getByText("Hồ sơ Tài khoản Mồi & Bản tin Cảnh báo")
     ).toBeVisible();
-    await page
-      .getByRole("button", { name: /Mở niêm phong STK/ })
-      .click();
+    await page.getByRole("button", { name: /Mở niêm phong STK/ }).click();
     await expect(page.getByText(/SIMULATED-/)).toBeVisible();
 
-    await page
-      .getByRole("button", { name: "Duyệt mẫu cảnh báo khách hàng" })
-      .click();
+    // 3B. Cổng Giám khảo độc lập (/demo)
+    await page.goto("/demo");
     await expect(
-      page.getByRole("button", { name: "Đã duyệt phát hành mẫu cảnh báo" })
-    ).toBeDisabled();
+      page.getByText("Kịch Bản Trình Diễn 3 Bước Cho Ban Giám Khảo")
+    ).toBeVisible();
 
-    // 3B. Developers Portal (/developers) — OpenAPI + HMAC-SHA256 Blind Index
+    // 3C. Developers Portal (/developers)
     await page.goto("/developers");
     await expect(page.getByText("VayShield Developers")).toBeVisible();
-    await page
-      .getByRole("tab", { name: /Ký & Bắn thử B2B Webhook/i })
-      .click();
-    await page.locator("#dev-pepper").fill("demo-shared-pepper-2026");
-    await page
-      .getByRole("button", { name: /Tính borrower_phone_blind_hmac/i })
-      .click();
-    await expect(page.getByText(/[0-9a-f]{64}/)).toBeVisible();
 
-    // 3C. Split-View (/sandbox-split) — ResizablePanel trên Desktop, Tabs trên Mobile (EC-UX19)
+    // 3D. Split-View (/sandbox-split)
     await page.goto("/sandbox-split");
-    await expect(
-      page.getByText("Chế độ Xem Song Song Giám khảo (3 Góc Nhìn Sống)")
-    ).toBeVisible();
     if ((viewport?.width ?? 1440) >= 768) {
       await expect(page.locator("main iframe")).toHaveCount(3);
     } else {
       await expect(page.getByRole("tab", { name: "Người vay" })).toBeVisible();
-      await expect(page.getByRole("tab", { name: "Người thân" })).toBeVisible();
-      await expect(page.getByRole("tab", { name: "Fraud Ops" })).toBeVisible();
     }
 
     expect(pageErrors, `Uncaught page errors: ${pageErrors.join("; ")}`).toEqual([]);

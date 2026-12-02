@@ -145,7 +145,12 @@ class Settings(BaseSettings):
 
     # --- CORS (EC-DB24, EC-OPS18) -----------------------------------------
     cors_origins: CsvList = Field(
-        default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
+        default_factory=lambda: [
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://localhost:3001",
+            "http://127.0.0.1:3001",
+        ]
     )
 
     # --- Sandbox Mode (File 4 EC-DB16, File 6 §1.2 mục 3, EC-OPS10) -------

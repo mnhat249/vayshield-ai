@@ -1,11 +1,17 @@
 import type { Metadata, Viewport } from "next";
+import "@fontsource/be-vietnam-pro/400.css";
+import "@fontsource/be-vietnam-pro/500.css";
+import "@fontsource/be-vietnam-pro/600.css";
+import "@fontsource/be-vietnam-pro/700.css";
+import "@fontsource/be-vietnam-pro/800.css";
+import "@fontsource-variable/jetbrains-mono";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "VayShield AI — Trợ Lý An Toàn Vay Trực Tuyến",
   description:
-    "Kiểm tra hợp đồng vay trong 3 giây, phát hiện lừa đảo phí trước & lãi cắt cổ, Khiên bảo vệ 24 giờ và Cấp cứu 60 Phút Vàng.",
+    "Kiểm tra hợp đồng vay trước khi ký trong 10 giây, phát hiện lừa đảo phí trước & lãi cắt cổ, Khiên bảo vệ 24 giờ và Cấp cứu 60 Phút Vàng.",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -17,7 +23,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0f172a",
+  themeColor: "#0B4F4A",
 };
 
 export default function RootLayout({
@@ -27,15 +33,22 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="vi">
-      <body className="min-h-dvh bg-slate-50 font-sans text-slate-950 antialiased selection:bg-emerald-200 selection:text-slate-950">
+      <body className="min-h-dvh bg-background font-sans text-foreground antialiased selection:bg-[#0B4F4A]/15 selection:text-[#0B4F4A]">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-slate-950 focus:px-4 focus:py-2 focus:text-base focus:font-semibold focus:text-white"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-[#0B4F4A] focus:px-4 focus:py-2 focus:text-sm font-semibold focus:text-white"
         >
           Chuyển thẳng tới nội dung chính
         </a>
         {children}
-        <Toaster position="top-center" richColors closeButton />
+        <Toaster
+          position="top-center"
+          richColors
+          closeButton
+          toastOptions={{
+            className: "font-sans border border-border shadow-md",
+          }}
+        />
       </body>
     </html>
   );

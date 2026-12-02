@@ -53,6 +53,15 @@ export type SimulateEventResponse = Schema["SimulateEventResponse"];
 export type WsTicketResponse = Schema["WsTicketResponse"];
 export type ErrorCode = Schema["ErrorCode"];
 
+// --- Journey UX BFF schemas (Phase U1) -------------------------------------
+export type QuickSampleCard = Schema["QuickSampleCard"];
+export type ActiveShieldSnapshot = Schema["ActiveShieldSnapshot"];
+export type LinkedGuardianSnapshot = Schema["LinkedGuardianSnapshot"];
+export type JourneyBootstrapResponse = Schema["JourneyBootstrapResponse"];
+export type JourneyStateResponse = Schema["JourneyStateResponse"];
+export type QuickCalculateRequest = Schema["QuickCalculateRequest"];
+export type TrySampleRequest = Schema["TrySampleRequest"];
+
 // --- B2B & Fraud Ops schemas (contracts/openapi.yaml) -----------------------
 export type SeverityLevel = Schema["SeverityLevel"];
 export type ScamTrap = Schema["ScamTrap"];

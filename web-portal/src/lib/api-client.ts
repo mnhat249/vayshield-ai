@@ -27,10 +27,13 @@ import type {
   EvaluateResponseResult,
   GoldenHourDossierRequest,
   GoldenHourDossierResponse,
+  JourneyBootstrapResponse,
+  JourneyStateResponse,
   PairConfirmRequest,
   PairConfirmResponse,
   PairInitRequest,
   PairInitResponse,
+  QuickCalculateRequest,
   RecalculateRequest,
   RecalculateResponse,
   SandboxSessionCreateResponse,
@@ -42,6 +45,7 @@ import type {
   SimulateEventResponse,
   TtsRequest,
   TtsResponse,
+  VerdictSummary,
   VoiceTermsResponse,
   WsTicketResponse,
 } from "./sse-types";
@@ -691,4 +695,111 @@ export async function synthesizeVietnameseTts(
     body: payload,
     auth,
   });
+}
+
+// --- Journey UX BFF (Phase U1: Bootstrap, State Sync, 1-Tap Samples & Quick Calc) ---
+
+export async function fetchJourneyBootstrap(): Promise<JourneyBootstrapResponse> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/journey/bootstrap`, {
+    method: "GET",
+    headers: { Accept: "application/json" },
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as JourneyBootstrapResponse;
+}
+
+export async function fetchJourneyState(
+  auth?: BorrowerAuthOptions
+): Promise<JourneyStateResponse> {
+  return requestBorrowerJson<JourneyStateResponse>({
+    method: "GET",
+    pathAndQuery: "/api/v1/journey/state",
+    auth,
+  });
+}
+
+export async function quickCalculateLoan(
+  payload: QuickCalculateRequest
+): Promise<VerdictSummary> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/journey/quick-calculate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw await parseErrorResponse(res);
+  return (await res.json()) as VerdictSummary;
+}
+
+export async function streamSampleAudit(params: {
+  sampleId: string;
+  dailyWageVnd?: number;
+  callbacks: ContractStreamCallbacks;
+  signal?: AbortSignal;
+}): Promise<void> {
+  const res = await fetch(
+    `${getApiBaseUrl()}/api/v1/journey/try-sample/${encodeURIComponent(params.sampleId)}`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify({ daily_wage_vnd: params.dailyWageVnd ?? 350_000 }),
+      signal: params.signal,
+    }
+  );
+  if (!res.ok) throw await parseErrorResponse(res);
+  if (!res.body) {
+    throw new ApiClientError({
+      status: 502,
+      message: friendlyErrorMessage("SERVICE_DEGRADED"),
+    });
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+
+  const dispatch = (eventName: string, rawJson: string) => {
+    if (eventName === "ping") return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawJson);
+    } catch {
+      return;
+    }
+    switch (eventName) {
+      case "audit.sanitized":
+        params.callbacks.onSanitized?.(parsed as AuditSanitizedEvent);
+        break;
+      case "audit.vietqr_decoded":
+        params.callbacks.onVietqrDecoded?.(parsed as AuditVietqrDecodedEvent);
+        break;
+      case "audit.fields_extracted":
+        params.callbacks.onFieldsExtracted?.(parsed as AuditFieldsExtractedEvent);
+        break;
+      case "audit.verdict_computed":
+        params.callbacks.onVerdictComputed?.(parsed as AuditVerdictComputedEvent);
+        break;
+      case "audit.legal_explained":
+        params.callbacks.onLegalExplained?.(parsed as AuditLegalExplainedEvent);
+        break;
+      case "audit.error":
+        params.callbacks.onErrorEvent?.(parsed as AuditErrorEvent);
+        break;
+      default:
+        break;
+    }
+  };
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    buffer = consumeSseChunk(buffer, dispatch);
+  }
+  buffer += decoder.decode();
+  if (buffer.trim()) {
+    consumeSseChunk(`${buffer}\n\n`, dispatch);
+  }
 }

@@ -7,114 +7,171 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
-  --font-heading: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-heading: "Be Vietnam Pro", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
   --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-border: var(--danger-border);
+  --color-caution: var(--caution);
+  --color-caution-soft: var(--caution-soft);
+  --color-caution-border: var(--caution-border);
+  --color-safe: var(--safe);
+  --color-safe-soft: var(--safe-soft);
+  --color-safe-border: var(--safe-border);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
   --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  --radius-md: calc(var(--radius) * 0.85);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-xl: calc(var(--radius) * 1.35);
+  --radius-2xl: calc(var(--radius) * 1.75);
 }
 
+/* ==========================================================================
+   VayShield AI — Warm Tactile Paper B2C System (Wise / Mercury / Monzo Craft)
+   0% AI-drawn illustrations · Crisp 1px architectural hairlines · WCAG AAA ink
+   ========================================================================== */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --background: #F8F6F1;
+  --foreground: #14171A;
+  --card: #FFFFFF;
+  --card-foreground: #14171A;
+  --popover: #FFFFFF;
+  --popover-foreground: #14171A;
+
+  --primary: #0B4F4A;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F1EDE4;
+  --secondary-foreground: #14171A;
+  --muted: #EFEBE1;
+  --muted-foreground: #525B63;
+  --accent: #E7F3F1;
+  --accent-foreground: #0B4F4A;
+  --destructive: #C83E2B;
+  --border: #E5E0D5;
+  --input: #DDD6C8;
+  --ring: #0B4F4A;
+
+  --brand: #0B4F4A;
+  --brand-hover: #083D39;
+  --brand-soft: #E7F3F1;
+
+  --danger: #C83E2B;
+  --danger-soft: #FDF2F0;
+  --danger-border: #F2C3BB;
+
+  --caution: #B45309;
+  --caution-soft: #FEF6EB;
+  --caution-border: #F3CFA3;
+
+  --safe: #157F5C;
+  --safe-soft: #ECF8F3;
+  --safe-border: #B2E0CE;
+
+  --chart-1: #0B4F4A;
+  --chart-2: #C83E2B;
+  --chart-3: #D97706;
+  --chart-4: #157F5C;
+  --chart-5: #475569;
+
+  --radius: 0.75rem;
+
+  --sidebar: #F4F0E8;
+  --sidebar-foreground: #14171A;
+  --sidebar-primary: #0B4F4A;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: #E8E3D8;
+  --sidebar-accent-foreground: #14171A;
+  --sidebar-border: #E5E0D5;
+  --sidebar-ring: #0B4F4A;
 }
 
+/* ==========================================================================
+   VayShield Fraud Ops Studio — Architectural Charcoal B2B (.ops-dark)
+   Inspired by Midday & Twenty · Never pure #000 · Razor-sharp 1px gridlines
+   ========================================================================== */
+.ops-dark,
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: #111316;
+  --foreground: #F3F4F6;
+  --card: #181B20;
+  --card-foreground: #F3F4F6;
+  --popover: #1C2026;
+  --popover-foreground: #F3F4F6;
+
+  --primary: #2DD4BF;
+  --primary-foreground: #0B1917;
+  --secondary: #22262E;
+  --secondary-foreground: #E5E7EB;
+  --muted: #1E2229;
+  --muted-foreground: #9CA3AF;
+  --accent: #1B2D2B;
+  --accent-foreground: #2DD4BF;
+  --destructive: #F87171;
+  --border: #262B34;
+  --input: #2C323D;
+  --ring: #2DD4BF;
+
+  --brand: #2DD4BF;
+  --brand-hover: #14B8A6;
+  --brand-soft: #132C2A;
+
+  --danger: #F87171;
+  --danger-soft: #2A1617;
+  --danger-border: #5C2325;
+
+  --caution: #FBBF24;
+  --caution-soft: #292112;
+  --caution-border: #574116;
+
+  --safe: #34D399;
+  --safe-soft: #122820;
+  --safe-border: #1D4D3B;
+
+  --sidebar: #14171B;
+  --sidebar-foreground: #E5E7EB;
+  --sidebar-primary: #2DD4BF;
+  --sidebar-primary-foreground: #0B1917;
+  --sidebar-accent: #1F242C;
+  --sidebar-accent-foreground: #F3F4F6;
+  --sidebar-border: #262B34;
+  --sidebar-ring: #2DD4BF;
 }
 
 @layer base {
@@ -123,8 +180,24 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
-  html {
-    @apply font-sans;
-  }
+}
+
+/* Tactile financial paper receipt border + tabular numbers */
+.surface-paper {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: 0 1px 2px rgba(20, 23, 26, 0.04), 0 4px 16px -6px rgba(20, 23, 26, 0.05);
+}
+
+.tabular-nums-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth focus visibility for accessibility (WCAG AAA) */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }

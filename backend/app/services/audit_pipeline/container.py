@@ -48,6 +48,7 @@ from app.services.audit_pipeline.ports import (
     NullMulePort,
     NullShieldHook,
     RagLegalExplainer,
+    SeedLegalExplainer,
     ShieldHook,
     SpeechToText,
     StoreShieldHook,
@@ -60,10 +61,35 @@ from app.services.audit_pipeline.repository import (
     SqlAuditRepository,
     SqlDeviceRepository,
 )
-from app.verdict import LenderRegistry, PgLenderRegistry
+from app.verdict import InMemoryLenderRegistry, LenderRegistry, PgLenderRegistry
 from app.verdict.registry import LenderRecord
 
 logger = get_logger("vayshield.audit_pipeline.container")
+
+
+def build_local_seed_registry() -> InMemoryLenderRegistry:
+    """Nạp sổ 26 ngân hàng & công ty tài chính NHNN đã đối chiếu từ ``seeds.data.LENDERS``."""
+    from app.core.schemas.common import LegalCategory
+    from seeds.data import LENDERS
+
+    records = [
+        LenderRecord(
+            entity_code=item.entity_code,
+            legal_category=LegalCategory(item.legal_category),
+            official_short_name=item.short_name,
+            official_legal_name=item.official_legal_name or item.short_name,
+            aliases=item.aliases,
+            official_domains=item.domains,
+            official_hotlines=item.hotlines,
+            android_packages=tuple(
+                name for pkg in item.android_packages if (name := pkg.get("packageName"))
+            ),
+            sandbox_cap_vnd=item.sandbox_cap_vnd,
+            is_active=item.verified,
+        )
+        for item in LENDERS
+    ]
+    return InMemoryLenderRegistry(records)
 
 
 class UnconfiguredRegistry:
@@ -233,6 +259,8 @@ def build_services(
                 services_ref[0].trust_loaded = True
 
             refresher = _refresh
+        elif settings.app_env is AppEnv.LOCAL:
+            registry = build_local_seed_registry()
         else:
             registry = UnconfiguredRegistry()
     gemini = pipeline or build_pipeline(settings.gemini_api_keys, None, settings, clock)
@@ -248,13 +276,18 @@ def build_services(
         shield = NullShieldHook()
         if redis is not None:
             shield = _build_shield_hook(redis, clock, has_db)
+    default_legal: LegalExplainer = (
+        RagLegalExplainer(clock)
+        if has_db
+        else (SeedLegalExplainer() if settings.app_env is AppEnv.LOCAL else NullLegalExplainer())
+    )
     services = AuditServices(
         settings=settings,
         clock=clock,
         registry=registry,
         devices=devices or (SqlDeviceRepository() if has_db else InMemoryDeviceRepository()),
         audits=audits or (SqlAuditRepository() if has_db else InMemoryAuditRepository()),
-        legal=legal or (RagLegalExplainer(clock) if has_db else NullLegalExplainer()),
+        legal=legal or default_legal,
         mule=mule,
         shield=shield,
         cpu=CpuPool(cpu_workers),
@@ -344,6 +377,7 @@ __all__ = [
     "Audit",
     "AuditServices",
     "UnconfiguredRegistry",
+    "build_local_seed_registry",
     "build_pipeline",
     "build_services",
     "get_audit_services",

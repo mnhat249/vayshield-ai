@@ -52,7 +52,7 @@ async def test_ec_db24_cors_allows_only_configured_origin(client: httpx.AsyncCli
     assert "access-control-allow-origin" not in bad.headers
 
 
-def test_router_includes_ten_route_modules() -> None:
+def test_router_includes_eleven_route_modules() -> None:
     names = {m.__name__.rsplit(".", 1)[-1] for m in ROUTE_MODULES}
     assert names == {
         "devices",
@@ -65,6 +65,7 @@ def test_router_includes_ten_route_modules() -> None:
         "b2b",
         "ops",
         "sandbox",
+        "journey",
     }
 
 
