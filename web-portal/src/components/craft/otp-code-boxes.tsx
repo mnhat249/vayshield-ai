@@ -1,6 +1,7 @@
 "use client";
 
 import { OTPInput, type SlotProps } from "input-otp";
+import { cleanPairingCode } from "@/lib/pairing-code";
 import { cn } from "@/lib/utils";
 
 interface OtpCodeBoxesProps {
@@ -33,7 +34,10 @@ function CodeSlot({ char, hasFakeCaret, isActive }: SlotProps) {
   );
 }
 
-/** 6 ô nhập mã ghép đôi (input-otp): tự chuyển chữ hoa, hỗ trợ dán cả mã. */
+/**
+ * 6 ô nhập mã ghép đôi (input-otp): tự chuyển chữ hoa, bỏ ký tự ngoài bảng chữ của mã
+ * (I/O/0/1), hỗ trợ dán cả mã.
+ */
 export function OtpCodeBoxes({
   value,
   onChange,
@@ -44,7 +48,8 @@ export function OtpCodeBoxes({
   return (
     <OTPInput
       value={value}
-      onChange={(next) => onChange(next.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+      onChange={(next) => onChange(cleanPairingCode(next, maxLength))}
+      pasteTransformer={(pasted) => cleanPairingCode(pasted, maxLength)}
       maxLength={maxLength}
       disabled={disabled}
       aria-label={ariaLabel}

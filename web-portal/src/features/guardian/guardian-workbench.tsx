@@ -23,6 +23,7 @@ import {
   sendGuardianRescueCard,
 } from "@/lib/api-client";
 import { ONTOLOGY_AXIS_PLAIN_VI } from "@/lib/microcopy";
+import { cleanPairingCode, isValidPairingCode } from "@/lib/pairing-code";
 import type {
   AlertDigestPayload,
   EmergencyAlertPayload,
@@ -42,9 +43,7 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
   const guardianSession = useVayShieldStore((s) => s.guardianSession);
   const setGuardianSession = useVayShieldStore((s) => s.setGuardianSession);
 
-  const [pairingCode, setPairingCode] = useState(
-    initialCode.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6)
-  );
+  const [pairingCode, setPairingCode] = useState(cleanPairingCode(initialCode));
   const [fallbackContact, setFallbackContact] = useState("");
   const [isConfirming, setIsConfirming] = useState(false);
   const [pairError, setPairError] = useState<string | null>(null);
@@ -58,7 +57,7 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
 
   useEffect(() => {
     if (initialCode && !pairingCode) {
-      setPairingCode(initialCode.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6));
+      setPairingCode(cleanPairingCode(initialCode));
     }
   }, [initialCode, pairingCode]);
 
@@ -86,8 +85,8 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
 
   const handleConfirmPair = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = pairingCode.trim().toUpperCase();
-    if (cleaned.length !== 6) {
+    const cleaned = cleanPairingCode(pairingCode);
+    if (!isValidPairingCode(cleaned)) {
       setPairError("Vui lòng nhập đủ 6 ký tự mã ghép đôi.");
       return;
     }
