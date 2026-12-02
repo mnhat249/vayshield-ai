@@ -52,9 +52,10 @@ H01 (Haiku đọc log) và V01 (Opus review trình duyệt) là bước kiểm c
 - ~~Build lại sau R1~~ xong: /verify next build ✓.
 - ~~6 file chết~~: đã xoá (b3081c5) và merge vào branch này (2026-12-02).
 - Mobile (<640px) chưa có lối vào menu "Dành cho tổ chức" (giống bản cũ).
-- Chạy e2e Playwright thật (`npx playwright install chromium` rồi `npm run test:e2e`) — selector đã sửa ở R3 nhưng chưa chạy lần nào.
+- ~~Chạy e2e Playwright thật~~ xong: 6/6 pass (2026-12-02).
 | 2026-12-02 | S1 | Opus + /verify (test-runner) | /verify trên working tree: tsc ✓, lint ✓, vitest 23✓, next build ✓ (12/12 trang), không mất handler/API/store/route | Commit trên claude/ui-design-improvement-892cdc → task chuyển merged |
 | 2026-12-02 | S1 | Opus + /verify | Merge claude/happy-panini-6f5413 (b3081c5: xoá 6 component chết + 3 test chỉ phủ chúng) | tsc ✓, lint ✓, vitest 20✓ (23 − 3 test đã xoá), next build ✓, không còn import tới file đã xoá |
 | 2026-12-02 | S2 | Sonnet R2 | Copy → sentence case (DESIGN.md §7): 9 badgeLabel ALL-CAPS trong microcopy.ts, "Cấp cứu 60 Phút Vàng" → "cấp cứu 60 phút", "KHÔNG BAO GIỜ" → thường, title/description layout.tsx | tsc/lint sạch, vitest 20✓; xem trình duyệt: badge "Nguy hiểm — lừa đảo phí trước" |
-| 2026-12-02 | S2 | Sonnet R3 | Sửa 11 selector e2e bị redesign làm hỏng (chưa ai chạy e2e); thêm prompts/R3-scan.js liệt kê selector không còn khớp source/mock | scan sạch (1 false positive regex neo ^$); e2e Playwright CHƯA chạy — máy chưa cài Chromium |
+| 2026-12-02 | S2 | Sonnet R3 | Sửa 11 selector e2e bị redesign làm hỏng (chưa ai chạy e2e); thêm prompts/R3-scan.js liệt kê selector không còn khớp source/mock | scan sạch (1 false positive regex neo ^$); e2e chạy sau ở S2: 6/6 pass |
 | 2026-12-02 | S2 | Opus + /verify | /verify R2+R3: tsc ✓, lint ✓, vitest 20✓, next build ✓, chỉ đổi giá trị chuỗi | Commit trên branch; chưa merge vào main |
+| 2026-12-02 | S2 | Opus | Merge 27e4f7d vào main (26fc823); cài Playwright Chromium; next build main; `PLAYWRIGHT_PORT=3300 npx playwright test` (cổng 3000 đang bị app khác chiếm) | build ✓; e2e 6/6 pass (3 luồng × desktop 1440×900 + mobile 390×844, 20.6s) |
