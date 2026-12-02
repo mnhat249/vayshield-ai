@@ -25,17 +25,17 @@ export interface VerdictPresentation {
 export const VERDICT_COPY: Record<VerdictCode, VerdictPresentation> = {
   V_RED_ADVANCE_FEE: {
     tone: "red",
-    badgeLabel: "NGUY HIỂM — LỪA ĐẢO PHÍ TRƯỚC",
-    plainTitle: "Tuyệt đối KHÔNG chuyển 1 đồng nào!",
+    badgeLabel: "Nguy hiểm — lừa đảo phí trước",
+    plainTitle: "Tuyệt đối không chuyển 1 đồng nào!",
     plainAdvice:
-      "Ngân hàng và công ty tài chính hợp pháp KHÔNG BAO GIỜ yêu cầu bạn chuyển tiền đặt cọc, phí bảo hiểm hay phí mở khóa trước khi giải ngân.",
-    primaryActionLabel: "Tôi đã lỡ chuyển tiền → Mở Cấp cứu 60 Phút Vàng",
+      "Ngân hàng và công ty tài chính hợp pháp không bao giờ yêu cầu bạn chuyển tiền đặt cọc, phí bảo hiểm hay phí mở khóa trước khi giải ngân.",
+    primaryActionLabel: "Tôi đã lỡ chuyển tiền → Mở cấp cứu 60 phút",
     primaryActionKind: "stop_and_triage",
     shouldAutoExpandEditStrip: false,
   },
   V_RED_BRAND_SPOOF: {
     tone: "red",
-    badgeLabel: "NGUY HIỂM — MẠO DANH THƯƠNG HIỆU",
+    badgeLabel: "Nguy hiểm — mạo danh thương hiệu",
     plainTitle: "Dấu hiệu giả mạo công ty tài chính uy tín!",
     plainAdvice:
       "Hãy dừng ngay trao đổi trên Zalo/ứng dụng lạ và tự gọi lại tổng đài chính thức của tổ chức tài chính để kiểm chứng.",
@@ -45,57 +45,57 @@ export const VERDICT_COPY: Record<VerdictCode, VerdictPresentation> = {
   },
   V_RED_BNPL_OR_STRAW_SCAM: {
     tone: "red",
-    badgeLabel: "NGUY HIỂM — BẪY ĐỔI TIỀN / VAY HỘ",
+    badgeLabel: "Nguy hiểm — bẫy đổi tiền / vay hộ",
     plainTitle: "Cảnh báo bẫy rút tiền ví trả sau hoặc đứng tên vay hộ!",
     plainAdvice:
       "Bạn sẽ phải gánh toàn bộ nợ và phí phạt cắt cổ trong khi tiền thật chảy vào túi người khác. Dừng giao dịch ngay lập tức.",
-    primaryActionLabel: "Đã lỡ giao dịch? Mở Cấp cứu 60 Phút Vàng",
+    primaryActionLabel: "Đã lỡ giao dịch? Mở cấp cứu 60 phút",
     primaryActionKind: "stop_and_triage",
     shouldAutoExpandEditStrip: false,
   },
   V_RED_CRIMINAL_USURY: {
     tone: "red",
-    badgeLabel: "NGUY HIỂM — LÃI SUẤT CẮT CỔ",
+    badgeLabel: "Nguy hiểm — lãi suất cắt cổ",
     plainTitle: "Chi phí vay vượt xa mức luật cho phép!",
     plainAdvice:
       "Mức lãi thực tế vượt quá 100%/năm (gấp 5 lần trần luật dân sự 20%/năm). Tuyệt đối không vay, vì chỉ sau vài tuần tiền lãi sẽ phình gấp nhiều lần gốc.",
-    primaryActionLabel: "Đã lỡ chuyển tiền? Mở Cấp cứu 60 Phút Vàng",
+    primaryActionLabel: "Đã lỡ chuyển tiền? Mở cấp cứu 60 phút",
     primaryActionKind: "stop_and_triage",
     shouldAutoExpandEditStrip: false,
   },
   V_ORANGE_CIVIL_CAP_EXCEEDED: {
     tone: "orange",
-    badgeLabel: "CẢNH BÁO — VƯỢT TRẦN LÃI DÂN SỰ",
+    badgeLabel: "Cảnh báo — vượt trần lãi dân sự",
     plainTitle: "Lãi thực tế cao hơn trần 20%/năm của Bộ luật Dân sự",
     plainAdvice:
       "Khoản vay ngoài hệ thống ngân hàng có mức lãi vượt 20%/năm sẽ không được pháp luật bảo vệ phần lãi vượt trần. Hãy cân nhắc kỹ trước khi đồng ý.",
-    primaryActionLabel: "Nếu vẫn vay, bật Khiên Bảo Vệ 24h ngay",
+    primaryActionLabel: "Nếu vẫn vay, bật Khiên 24h ngay",
     primaryActionKind: "arm_shield",
     shouldAutoExpandEditStrip: false,
   },
   V_ORANGE_PAWN_HIGH_FEE: {
     tone: "orange",
-    badgeLabel: "CẢNH BÁO — PHÍ CẦM CỐ RẤT CAO",
+    badgeLabel: "Cảnh báo — phí cầm cố rất cao",
     plainTitle: "Tổng tiền lãi và các khoản phí quản lý/bảo quản rất cao",
     plainAdvice:
       "Hãy kiểm tra kỹ phụ phí thẩm định, phí giữ tài sản và điều khoản phạt trễ hạn trước khi ký nhận tiền.",
-    primaryActionLabel: "Nếu vẫn vay, bật Khiên Bảo Vệ 24h ngay",
+    primaryActionLabel: "Nếu vẫn vay, bật Khiên 24h ngay",
     primaryActionKind: "arm_shield",
     shouldAutoExpandEditStrip: false,
   },
   V_YELLOW_HIGH_COST_LICENSED: {
     tone: "amber",
-    badgeLabel: "LƯU Ý — CHI PHÍ VAY KHÁ CAO",
+    badgeLabel: "Lưu ý — chi phí vay khá cao",
     plainTitle: "Đơn vị có giấy phép nhưng tổng chi phí vay cao",
     plainAdvice:
       "Hỏi rõ nhân viên xem có bị cộng kèm bảo hiểm khoản vay tự nguyện hay không (bạn có quyền từ chối mua bảo hiểm kèm theo).",
-    primaryActionLabel: "Nếu vẫn vay, bật Khiên Bảo Vệ 24h ngay",
+    primaryActionLabel: "Nếu vẫn vay, bật Khiên 24h ngay",
     primaryActionKind: "arm_shield",
     shouldAutoExpandEditStrip: false,
   },
   V_AMBER_INCOMPLETE_DOC: {
     tone: "amber",
-    badgeLabel: "CHƯA ĐỦ THÔNG TIN — CẦN BỔ SUNG",
+    badgeLabel: "Chưa đủ thông tin — cần bổ sung",
     plainTitle: "Ảnh bị thiếu số tiền trả hoặc số ngày vay",
     plainAdvice:
       "Hãy chụp thêm trang ghi số tháng/số tiền phải trả, hoặc tự gõ 3 con số bên dưới để trợ lý tính ra lãi thật ngay trong 1 giây.",
@@ -105,7 +105,7 @@ export const VERDICT_COPY: Record<VerdictCode, VerdictPresentation> = {
   },
   V_GREEN_TRANSPARENT: {
     tone: "green",
-    badgeLabel: "MINH BẠCH — TRONG NGƯỠNG AN TOÀN",
+    badgeLabel: "Minh bạch — trong ngưỡng an toàn",
     plainTitle: "Các con số rõ ràng, chi phí vay trong mức hợp lý",
     plainAdvice:
       "Vẫn nên kiểm tra kỹ mục bảo hiểm khoản vay tự nguyện trước khi ký, và bật Khiên 24h để tránh kẻ xấu mạo danh gọi điện sau khi bạn nhận tiền.",
