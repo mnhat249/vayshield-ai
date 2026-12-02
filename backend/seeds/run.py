@@ -60,19 +60,20 @@ async def seed(conn: asyncpg.Connection) -> None:
                 (entity_code, legal_category, official_short_name, official_legal_name,
                  normalized_name, official_domains, official_hotlines, android_packages,
                  sandbox_cap_vnd, aliases, verified)
-                VALUES ($1,$2,$3,'',$4,$5,$6,$7::jsonb,$8,$9,$10)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11)
                 ON CONFLICT (entity_code) DO UPDATE SET
                   legal_category=EXCLUDED.legal_category,
                   official_short_name=EXCLUDED.official_short_name,
+                  official_legal_name=EXCLUDED.official_legal_name,
                   normalized_name=EXCLUDED.normalized_name,
                   official_domains=EXCLUDED.official_domains,
                   official_hotlines=EXCLUDED.official_hotlines,
                   android_packages=EXCLUDED.android_packages,
                   sandbox_cap_vnd=EXCLUDED.sandbox_cap_vnd,
                   aliases=EXCLUDED.aliases, verified=EXCLUDED.verified, updated_at=NOW()""",
-                ln.entity_code, ln.legal_category, ln.short_name, ln.normalized,
-                list(ln.domains), list(ln.hotlines), json.dumps(list(ln.android_packages)),
-                cap, list(ln.aliases), ln.verified,
+                ln.entity_code, ln.legal_category, ln.short_name, ln.official_legal_name,
+                ln.normalized, list(ln.domains), list(ln.hotlines),
+                json.dumps(list(ln.android_packages)), cap, list(ln.aliases), ln.verified,
             )  # fmt: skip
         for p in PROVISIONS:
             emb = vector_literal(placeholder_embedding(p.clause_code + p.title_vi))

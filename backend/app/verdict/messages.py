@@ -41,6 +41,8 @@ class Contradiction(StrEnum):
     LENDER_NOT_VERIFIED = "LENDER_NOT_VERIFIED"
     BUNDLED_INSURANCE = "BUNDLED_INSURANCE"
     PAWN_ASSET_NOT_CONFIRMED = "PAWN_ASSET_NOT_CONFIRMED"
+    MULE_QUORUM_HIT = "MULE_QUORUM_HIT"
+    PROMPT_INJECTION_SUSPECTED = "PROMPT_INJECTION_SUSPECTED"
 
 
 def fmt_pct(rate: float) -> str:
@@ -97,7 +99,7 @@ _REASONS: Final = MappingProxyType(
         ),
         Contradiction.STATED_RATE_CONTRADICTION: (
             "Lãi ghi trên quảng cáo ({stated}/năm) khác xa lãi thật tính từ số tiền phải trả "
-            "({actual}/năm)."
+            "({actual}/năm){deception_note}."
         ),
         Contradiction.LOAN_EXTENSION_FEE: (
             "Phí gia hạn {fee} cho {days} ngày không làm giảm nợ gốc, tương đương {apr}/năm."
@@ -124,6 +126,14 @@ _REASONS: Final = MappingProxyType(
         Contradiction.BUNDLED_INSURANCE: (
             "Có phí bảo hiểm tính kèm khoản vay; người vay có quyền từ chối bảo hiểm không bắt "
             "buộc."
+        ),
+        Contradiction.MULE_QUORUM_HIT: (
+            "Mã QR chuyển tiền trong ảnh trùng tài khoản mồi đã bị nhiều người độc lập báo lừa "
+            "đảo trên hệ thống cảnh báo sớm."
+        ),
+        Contradiction.PROMPT_INJECTION_SUSPECTED: (
+            "Ảnh hoặc mã QR chứa câu lệnh ẩn tìm cách đánh lừa máy đọc; hệ thống đã cô lập và "
+            "không để ảnh hưởng tới kết quả tính toán."
         ),
     }
 )

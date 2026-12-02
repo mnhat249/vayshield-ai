@@ -136,3 +136,53 @@ async def test_tts_endpoint_uses_injected_synthesizer(
         "/api/v1/tts/synthesize-vi", json={"text_vi": "xin chào"}, headers=SANDBOX_HEADERS
     )
     assert r.status_code == 200 and r.json()["engine"] == "SERVER_TTS"
+
+
+async def test_ec_ai26_edge_tts_synthesizer_streams_mp3_and_respects_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """R05: EdgeTtsSynthesizer ghép audio/mpeg, chọn đúng giọng Việt và tự hạ cấp khi lỗi/quá cỡ."""
+    from collections.abc import AsyncIterator
+    from typing import Any
+
+    from app.core.config import get_settings
+    from app.triage.tts import EdgeTtsSynthesizer, format_edge_rate
+
+    assert format_edge_rate(0.5) == "-50%"
+    assert format_edge_rate(0.9) == "-10%"
+    assert format_edge_rate(1.0) == "+0%"
+    assert format_edge_rate(1.5) == "+50%"
+
+    seen: list[tuple[str, str, str]] = []
+
+    async def ok_stream(
+        text_vi: str, voice_id: str, rate_str: str
+    ) -> AsyncIterator[dict[str, Any]]:
+        seen.append((text_vi, voice_id, rate_str))
+        yield {"type": "WordBoundary", "offset": 0}
+        yield {"type": "audio", "data": b"ID3fake"}
+        yield {"type": "audio", "data": b"mp3bytes"}
+
+    synth = EdgeTtsSynthesizer(stream_factory=ok_stream)
+    out = await synthesize_vi(TtsRequest(text_vi="Phí 500k", speaking_rate=0.9), synth)
+    assert out.engine == "SERVER_TTS"
+    assert out.audio_mime == "audio/mpeg"
+    assert base64.b64decode(out.audio_base64 or "") == b"ID3fakemp3bytes"
+    assert seen == [("Phí năm trăm nghìn", "vi-VN-HoaiMyNeural", "-10%")]
+
+    async def huge_stream(_text: str, _voice: str, _rate: str) -> AsyncIterator[dict[str, Any]]:
+        yield {"type": "audio", "data": b"x" * (MAX_AUDIO_BYTES + 10)}
+
+    over = await synthesize_vi(
+        TtsRequest(text_vi="cảnh báo"), EdgeTtsSynthesizer(stream_factory=huge_stream)
+    )
+    assert over.engine == "CLIENT_FALLBACK" and over.audio_base64 is None
+
+    monkeypatch.setenv("TTS_PROVIDER", "edge")
+    get_settings.cache_clear()
+    try:
+        assert isinstance(get_tts_synthesizer(), EdgeTtsSynthesizer)
+    finally:
+        monkeypatch.delenv("TTS_PROVIDER", raising=False)
+        get_settings.cache_clear()
+    assert get_tts_synthesizer() is None

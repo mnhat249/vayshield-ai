@@ -180,13 +180,14 @@ async def get_services(
 
 async def start_realtime(app: FastAPI) -> None:
     """Gọi trong lifespan: dựng dịch vụ + bật hub pub/sub và sweeper ACK ngay khi khởi động (pod
-    mới sau restart phải quét ``vs:ack:due``, S2-EC44). Không có Redis (LOCAL/TEST) → bỏ qua."""
+    mới sau restart phải quét ``vs:ack:due``, S2-EC44). Không có Redis (TEST/strict) → bỏ qua."""
     existing: RealtimeServices | None = getattr(app.state, "realtime_services", None)
     if existing is None:
-        redis = core_redis.init_redis()
+        cfg: Settings = getattr(app.state, "settings", None) or get_settings()
+        redis = core_redis.init_redis(cfg)
         if redis is None:
             return
-        existing = build_services(redis=redis, clock=get_clock(), settings=get_settings())
+        existing = build_services(redis=redis, clock=get_clock(), settings=cfg)
         app.state.realtime_services = existing
     try:
         await existing.startup()

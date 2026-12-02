@@ -304,6 +304,24 @@ async def test_ec_ops16_review_round2_judge_unseals_real_seed_data_with_simulate
     assert tokens.verify_access(a1).session_id != tokens.verify_access(a2).session_id
 
 
+async def test_ec_ops16_clusters_endpoint_lists_three_labeled_seed_clusters(
+    ops_app: FastAPI,
+    client: httpx.AsyncClient,
+    tokens: OpsTokenService,
+    ops_repo: InMemoryOpsRepository,
+    fake_clock: FakeClock,
+) -> None:
+    """EC-OPS16: mở /workspace lần đầu qua API thấy sẵn 3 cụm [Dữ liệu Mô phỏng Thực tiễn]."""
+    _load_real_seed(ops_repo, fake_clock.now())
+    headers, _ = await _judge_headers(tokens)
+    r = await client.get("/api/v1/ops/mule-clusters", headers=headers)
+    assert r.status_code == 200, r.text
+    items = r.json()["items"]
+    assert len(items) == 3
+    assert all(c["campaign_label"].startswith("[Dữ liệu Mô phỏng Thực tiễn]") for c in items)
+    assert {c["severity_level"] for c in items} == {"CRITICAL_WAVE", "ELEVATED", "WATCH"}
+
+
 async def test_ec_ops16_review_round2_seed_label_on_cluster_does_not_unlock_real_node(
     ops_app: FastAPI,
     client: httpx.AsyncClient,

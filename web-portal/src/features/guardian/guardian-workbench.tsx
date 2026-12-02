@@ -1,0 +1,358 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  BellRinging,
+  CheckCircle,
+  PhoneCall,
+  SignOut,
+  SpinnerGap,
+} from "@phosphor-icons/react";
+import { toast } from "sonner";
+import { OtpCodeBoxes } from "@/components/craft/otp-code-boxes";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useGuardianWebSocket } from "@/hooks/useGuardianWebSocket";
+import { useVietnameseVoice } from "@/hooks/useVietnameseVoice";
+import {
+  confirmFamilyPairing,
+  sendGuardianRescueCard,
+} from "@/lib/api-client";
+import { ONTOLOGY_AXIS_PLAIN_VI } from "@/lib/microcopy";
+import type {
+  AlertDigestPayload,
+  EmergencyAlertPayload,
+  RescueCardType,
+} from "@/lib/sse-types";
+import { useVayShieldStore } from "@/stores/useVayShieldStore";
+
+interface GuardianWorkbenchProps {
+  initialCode?: string;
+}
+
+/**
+ * Cổng người thân (/guardian): nhập mã ghép đôi, nhận báo động qua WebSocket
+ * và gửi thẻ giải cứu lên máy người vay.
+ */
+export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) {
+  const guardianSession = useVayShieldStore((s) => s.guardianSession);
+  const setGuardianSession = useVayShieldStore((s) => s.setGuardianSession);
+
+  const [pairingCode, setPairingCode] = useState(
+    initialCode.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6)
+  );
+  const [fallbackContact, setFallbackContact] = useState("");
+  const [isConfirming, setIsConfirming] = useState(false);
+  const [pairError, setPairError] = useState<string | null>(null);
+
+  const [activeAlert, setActiveAlert] = useState<EmergencyAlertPayload | null>(null);
+  const [staleDigest, setStaleDigest] = useState<AlertDigestPayload | null>(null);
+  const [isSendingRescue, setIsSendingRescue] = useState(false);
+  const [rescueDeliveredAt, setRescueDeliveredAt] = useState<string | null>(null);
+
+  const { speak } = useVietnameseVoice();
+
+  useEffect(() => {
+    if (initialCode && !pairingCode) {
+      setPairingCode(initialCode.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6));
+    }
+  }, [initialCode, pairingCode]);
+
+  const { status: wsStatus, reconnectNow } = useGuardianWebSocket({
+    role: "GUARDIAN",
+    enabled: Boolean(guardianSession?.token),
+    guardianToken: guardianSession?.token ?? null,
+    onEmergencyAlert: (alert) => {
+      setActiveAlert(alert);
+      setRescueDeliveredAt(null);
+      if (typeof navigator !== "undefined" && "vibrate" in navigator) {
+        navigator.vibrate([300, 150, 300, 150, 500]);
+      }
+      const label = alert.borrower_display_label || "Người thân của bạn";
+      toast.error(`KHẨN CẤP! ${label} có dấu hiệu đang bị lừa đảo chuyển tiền!`, {
+        duration: 15_000,
+      });
+      void speak(
+        `Cảnh báo khẩn cấp! ${label} có dấu hiệu đang bị gọi điện lừa chuyển tiền. Hãy bấm nút gửi thẻ giải cứu và gọi ngay cho người thân.`,
+        { force: true }
+      );
+    },
+    onAlertDigest: (digest) => setStaleDigest(digest),
+  });
+
+  const handleConfirmPair = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = pairingCode.trim().toUpperCase();
+    if (cleaned.length !== 6) {
+      setPairError("Vui lòng nhập đủ 6 ký tự mã ghép đôi.");
+      return;
+    }
+    setIsConfirming(true);
+    setPairError(null);
+    try {
+      const contactValue = fallbackContact.trim();
+      const res = await confirmFamilyPairing({
+        pairing_code: cleaned,
+        consent_accepted: true,
+        webpush_subscription: null,
+        fallback_contact: contactValue
+          ? {
+              channel: contactValue.includes("@") ? "EMAIL" : "SMS",
+              value: contactValue,
+            }
+          : null,
+      });
+      setGuardianSession({
+        linkId: res.link_id,
+        guardianAlias: res.guardian_alias,
+        borrowerDisplayLabel: res.borrower_display_label ?? null,
+        token: res.guardian_session_token,
+        expiresAt: res.guardian_session_expires_at,
+      });
+      toast.success("Kết nối bảo hộ thành công! Bạn đã sẵn sàng bảo vệ người thân.");
+    } catch (err) {
+      setPairError(
+        err instanceof Error
+          ? err.message
+          : "Mã ghép đôi chưa khớp hoặc đã quá 10 phút. Nhờ người thân tạo mã mới nhé."
+      );
+    } finally {
+      setIsConfirming(false);
+    }
+  };
+
+  const handleSendRescue = async (cardType: RescueCardType) => {
+    if (!guardianSession?.token) return;
+    setIsSendingRescue(true);
+    try {
+      await sendGuardianRescueCard(guardianSession.token, {
+        card_type: cardType,
+        escalation_id: activeAlert?.escalation_id ?? null,
+      });
+      const nowStr = new Date().toLocaleTimeString("vi-VN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      });
+      setRescueDeliveredAt(nowStr);
+      toast.success("Đã gửi thẻ giải cứu tới máy người thân.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Chưa gửi được thẻ giải cứu.");
+    } finally {
+      setIsSendingRescue(false);
+    }
+  };
+
+  // Trạng thái 1: nhập mã ghép đôi
+  if (!guardianSession) {
+    return (
+      <section className="space-y-6">
+        <div className="space-y-2">
+          <h1 className="type-display text-foreground">Nhập mã từ người thân</h1>
+          <p className="text-base text-muted-foreground">
+            Kết nối để nhận báo động nếu người thân gặp cuộc gọi lừa đảo chuyển tiền.
+          </p>
+        </div>
+
+        <form onSubmit={handleConfirmPair} className="space-y-6">
+          <div className="space-y-3">
+            <OtpCodeBoxes
+              value={pairingCode}
+              onChange={(val) => {
+                setPairingCode(val);
+                setPairError(null);
+              }}
+              disabled={isConfirming}
+            />
+            {pairError && (
+              <p className="text-center text-sm font-medium text-danger" role="alert">
+                {pairError}
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="guardian-fallback-contact">
+              Số điện thoại hoặc email dự phòng (không bắt buộc)
+            </Label>
+            <Input
+              id="guardian-fallback-contact"
+              type="text"
+              value={fallbackContact}
+              onChange={(e) => setFallbackContact(e.target.value)}
+              placeholder="0912345678 hoặc email@example.com"
+              className="h-11"
+            />
+            <p className="text-sm text-muted-foreground">Dùng khi máy bạn mất mạng.</p>
+          </div>
+
+          <p className="border-l-4 border-l-safe bg-safe-soft px-3 py-2 text-sm text-foreground">
+            <strong className="font-semibold">Riêng tư:</strong> bạn chỉ nhận báo động khi có dấu
+            hiệu lừa đảo. Bạn không thấy số tiền vay hay lịch sử giao dịch của người thân.
+          </p>
+
+          <Button
+            type="submit"
+            size="lg"
+            disabled={isConfirming || pairingCode.length < 6}
+            className="w-full"
+          >
+            {isConfirming ? (
+              <>
+                <SpinnerGap size={20} className="animate-spin" aria-hidden="true" />
+                Đang xác nhận...
+              </>
+            ) : (
+              "Kết nối bảo hộ"
+            )}
+          </Button>
+        </form>
+      </section>
+    );
+  }
+
+  // Trạng thái 2 & 3: màn hình trực và báo động
+  const borrowerName = guardianSession.borrowerDisplayLabel || "Người thân";
+
+  return (
+    <div className="space-y-8">
+      <header className="space-y-2">
+        <h1 className="type-display text-foreground">Đang bảo hộ {borrowerName}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={wsStatus === "connected" ? "safe" : "caution"}>
+            {wsStatus === "connected" ? "Trực tuyến" : "Mất kết nối"}
+          </Badge>
+          <p className="text-sm text-muted-foreground">
+            {wsStatus === "connected"
+              ? "Kênh báo động đang mở."
+              : "Đang kết nối lại kênh báo động..."}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {wsStatus !== "connected" && (
+            <Button type="button" variant="outline" size="sm" onClick={reconnectNow}>
+              Kết nối lại
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setGuardianSession(null);
+              setActiveAlert(null);
+              toast.info("Đã ngắt phiên bảo hộ trên máy này.");
+            }}
+          >
+            <SignOut size={16} aria-hidden="true" />
+            Thoát
+          </Button>
+        </div>
+      </header>
+
+      {activeAlert ? (
+        <section className="space-y-4">
+          <Alert variant="danger" className="border-l-4 border-l-danger p-4">
+            <BellRinging size={20} weight="fill" aria-hidden="true" />
+            <AlertTitle className="type-title">
+              {activeAlert.headline_vi ||
+                `${borrowerName} có dấu hiệu đang bị gọi điện lừa chuyển tiền`}
+            </AlertTitle>
+            <AlertDescription className="text-base">
+              <p>{activeAlert.body_vi}</p>
+              {activeAlert.detected_axes && activeAlert.detected_axes.length > 0 && (
+                <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
+                  {activeAlert.detected_axes.map((axis) => (
+                    <li key={axis}>{ONTOLOGY_AXIS_PLAIN_VI[axis] || axis}</li>
+                  ))}
+                </ul>
+              )}
+            </AlertDescription>
+          </Alert>
+
+          <div className="grid grid-cols-1 gap-3">
+            <Button
+              type="button"
+              size="lg"
+              disabled={isSendingRescue}
+              onClick={() => void handleSendRescue("CALL_ME_NOW")}
+              className="w-full"
+            >
+              <PhoneCall size={20} aria-hidden="true" />
+              Gửi thẻ &ldquo;Dừng lại, gọi cho con ngay&rdquo;
+            </Button>
+            <Button
+              type="button"
+              size="lg"
+              variant="outline"
+              disabled={isSendingRescue}
+              onClick={() => void handleSendRescue("STOP_TRANSFER_NOW")}
+              className="h-auto min-h-11 w-full whitespace-normal py-2"
+            >
+              Gửi thẻ &ldquo;Không chuyển tiền, chờ con kiểm tra&rdquo;
+            </Button>
+          </div>
+        </section>
+      ) : (
+        <section className="space-y-4">
+          <div className="space-y-1">
+            <h2 className="type-title text-foreground">Hiện chưa có cảnh báo</h2>
+            <p className="text-base text-muted-foreground">
+              Giữ tab này mở hoặc lưu ra màn hình chính. Khi {borrowerName} gặp cuộc gọi khả nghi,
+              chuông báo sẽ vang lên tại đây. Bạn cũng có thể gửi thẻ giải cứu bất cứ lúc nào.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={isSendingRescue}
+              onClick={() => void handleSendRescue("CALL_ME_NOW")}
+            >
+              Nhắc {borrowerName} gọi lại ngay
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={isSendingRescue}
+              onClick={() => void handleSendRescue("STOP_TRANSFER_NOW")}
+            >
+              Nhắc đừng vội chuyển tiền
+            </Button>
+          </div>
+
+          {rescueDeliveredAt && (
+            <Alert variant="safe">
+              <CheckCircle size={16} weight="fill" aria-hidden="true" />
+              <AlertDescription>
+                Đã gửi thẻ giải cứu lúc {rescueDeliveredAt} tới máy của {borrowerName}.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {staleDigest && (
+            <Alert variant="caution">
+              <AlertDescription>
+                <strong className="font-semibold">Sự kiện gần nhất:</strong> {staleDigest.summary_vi}
+              </AlertDescription>
+            </Alert>
+          )}
+        </section>
+      )}
+
+      <p className="text-sm text-muted-foreground">
+        Cần hỗ trợ khẩn cho người thân?{" "}
+        <Link href="/triage" className="font-medium text-primary underline-offset-2 hover:underline">
+          Mở cấp cứu 60 phút
+        </Link>
+      </p>
+    </div>
+  );
+}

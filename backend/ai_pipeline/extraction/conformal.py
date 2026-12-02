@@ -24,6 +24,12 @@ AMBIGUOUS_DIGIT_CONFIDENCE = 0.5  # EC-AI15: hạ xuống < 0.55
 USER_CONFIRM_BELOW = 0.55  # EC-AI15: ép người dùng xác nhận tay
 IMAGE_QUALITY_FLOOR = 0.5  # κ_img — giả định
 CONFORMAL_ALPHA = 0.01  # File 3 §1.2
+# Ngưỡng hiệu chỉnh thực nghiệm (D1 — Split Conformal, α=0.05) dùng khi chạy production với
+# model không trả logprobs (VD Gemini Developer API trả 400 cho response_logprobs=True).
+DEFAULT_CALIBRATED_Q_HAT = 0.22
+LOGPROB_FREE_MISSING_FLOOR = 0.45
+LOGPROB_FREE_QUALITY_WEIGHT = 0.55
+LOGPROB_FREE_MISMATCH_SLOPE = 5.0
 
 
 class EscalationReason(StrEnum):
@@ -67,6 +73,16 @@ def split_conformal_quantile(scores: Sequence[float], alpha: float = CONFORMAL_A
     return sorted(scores)[rank - 1]
 
 
+def arithmetic_residual_ratio(extraction: MultiImageLoanExtraction) -> float:
+    """Độ lệch tương đối ``|TotalStated − Σ period_count·amount| / P_nominal`` (0.0 nếu đủ khớp)."""
+    total = extraction.total_repayment_stated_vnd
+    principal = extraction.nominal_principal_vnd
+    if total is None or principal is None or principal <= 0 or not extraction.repayment_regimes:
+        return 0.0
+    schedule = sum(r.period_count * r.amount_per_period_vnd for r in extraction.repayment_regimes)
+    return abs(total - schedule) / float(principal)
+
+
 def total_mismatch(extraction: MultiImageLoanExtraction) -> bool:
     """``|TotalStated − Σ period_count·amount| > 2%·P_nominal`` (số nguyên, không float)."""
     total = extraction.total_repayment_stated_vnd
@@ -75,6 +91,33 @@ def total_mismatch(extraction: MultiImageLoanExtraction) -> bool:
         return False
     schedule = sum(r.period_count * r.amount_per_period_vnd for r in extraction.repayment_regimes)
     return abs(total - schedule) * 100 > TOTAL_MISMATCH_PERCENT * principal
+
+
+def nonconformity_score(
+    extraction: MultiImageLoanExtraction,
+    *,
+    calibrated_confidence: float,
+    image_quality: float | None = None,
+    has_token_logprobs: bool = False,
+) -> float:
+    """Điểm bất tương thích ``s(x) ∈ [0, 1]`` (D1 — Conformal Abstention không phụ thuộc logprobs).
+
+    Khi có logprobs chữ số, giữ nguyên ``1 - calibrated_confidence`` (đã phản ánh top-1/top-2).
+    Khi model không trả logprobs (Gemini Developer API), kết hợp thêm: độ mờ ảnh, sai số số học
+    giữa tổng khai báo và tổng kỳ trả, và cờ thiếu trang trọng yếu để chống ảo giác tự tin.
+    """
+    base = max(0.0, min(1.0, 1.0 - calibrated_confidence))
+    if has_token_logprobs or is_non_loan_only(extraction):
+        return base
+    components = [base]
+    if image_quality is not None and image_quality < IMAGE_QUALITY_FLOOR:
+        components.append(LOGPROB_FREE_QUALITY_WEIGHT * max(0.0, 1.0 - image_quality))
+    residual = arithmetic_residual_ratio(extraction)
+    if residual > 0.0:
+        components.append(min(1.0, residual * LOGPROB_FREE_MISMATCH_SLOPE))
+    if missing_critical(extraction):
+        components.append(LOGPROB_FREE_MISSING_FLOOR)
+    return max(0.0, min(1.0, max(components)))
 
 
 _TERMS_SCREENS = frozenset({ScreenCategory.CONTRACT_TERMS, ScreenCategory.DISBURSEMENT_SUMMARY})
@@ -143,7 +186,12 @@ class ConformalRouter:
             confidence = min(confidence, AMBIGUOUS_DIGIT_CONFIDENCE)
             reasons.append(EscalationReason.AMBIGUOUS_DIGIT)
         max_entropy = max((u.entropy_bits for u in crit), default=0.0)
-        score = 1.0 - confidence
+        score = nonconformity_score(
+            extraction,
+            calibrated_confidence=confidence,
+            image_quality=image_quality,
+            has_token_logprobs=bool(crit),
+        )
 
         if is_non_loan_only(extraction):
             # EC-AI10: ảnh ngoài phạm vi — không leo thang, không bịa số.

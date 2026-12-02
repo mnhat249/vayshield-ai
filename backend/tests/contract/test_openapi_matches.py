@@ -48,6 +48,10 @@ SPEC_SUPPLEMENTS: set[tuple[str, str]] = {
     ("/api/v1/ops/stream-ticket", "get"),  # vé 1 lần cho EventSource live feed
     ("/api/v1/ops/auth/token", "post"),  # File 6 EC-OPS15
     ("/api/v1/sandbox/sessions", "post"),  # File 4 EC-DB16 + File 6 §1.2 mục 3
+    ("/api/v1/journey/bootstrap", "get"),  # Phase U1 BFF khởi động hành trình người mới
+    ("/api/v1/journey/state", "get"),  # Phase U1 đồng bộ trạng thái Khiên & Người thân
+    ("/api/v1/journey/try-sample/{sample_id}", "post"),  # Phase U1 mẫu 1 chạm chạy SSE thật
+    ("/api/v1/journey/quick-calculate", "post"),  # Phase U1 tính nhanh 3 ô 0-LLM
     ("/healthz", "get"),  # File 6 §1.2 mục 1
 }
 

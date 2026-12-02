@@ -12,7 +12,7 @@ import httpx
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
-from pydantic import SecretStr
+from pydantic import BaseModel, SecretStr
 
 from .gemini_client import (
     GeminiAuthError,
@@ -57,6 +57,19 @@ def _tokens_from_logprobs(result: Any) -> tuple[TokenLogprob, ...]:
     return tuple(out)
 
 
+def _to_json_schema(schema: Any) -> dict[str, Any] | None:
+    """Chuyển Pydantic model sang JSON Schema 2020-12 (``response_json_schema``).
+
+    ``google-genai`` ``response_schema`` (OpenAPI 3.0) từ chối các ràng buộc ``gt``/``ge`` của
+    Pydantic (``extra_forbidden``); ``response_json_schema`` hỗ trợ nguyên bản.
+    """
+    if isinstance(schema, type) and issubclass(schema, BaseModel):
+        return schema.model_json_schema()
+    if isinstance(schema, dict):
+        return schema
+    return None
+
+
 class GoogleGenAIClient:
     """Adapter ``GeminiClient`` → ``google.genai`` (async)."""
 
@@ -68,21 +81,40 @@ class GoogleGenAIClient:
             else types.Part.from_text(text=p.text)
             for p in request.parts
         ]
-        config = types.GenerateContentConfig(
-            system_instruction=request.system_instruction,
-            response_mime_type="application/json",
-            response_schema=request.response_schema,
-            max_output_tokens=request.max_output_tokens,
-            temperature=request.temperature,
-            response_logprobs=request.want_logprobs,
-            logprobs=TOP_LOGPROBS if request.want_logprobs else None,
-        )
+        json_schema = _to_json_schema(request.response_schema)
+
+        def _make_config(*, want_logprobs: bool) -> types.GenerateContentConfig:
+            return types.GenerateContentConfig(
+                system_instruction=request.system_instruction,
+                response_mime_type="application/json",
+                response_json_schema=json_schema,
+                max_output_tokens=request.max_output_tokens,
+                temperature=request.temperature,
+                response_logprobs=want_logprobs,
+                logprobs=TOP_LOGPROBS if want_logprobs else None,
+            )
+
         try:
             response = await client.aio.models.generate_content(
-                model=request.model, contents=contents, config=config
+                model=request.model,
+                contents=contents,
+                config=_make_config(want_logprobs=request.want_logprobs),
             )
         except genai_errors.APIError as exc:
-            raise map_api_error(exc.code) from None
+            # Một số model trên Gemini Developer API từ chối logprobs (400 INVALID_ARGUMENT).
+            if request.want_logprobs and exc.code == 400 and "logprob" in str(exc).lower():
+                try:
+                    response = await client.aio.models.generate_content(
+                        model=request.model,
+                        contents=contents,
+                        config=_make_config(want_logprobs=False),
+                    )
+                except genai_errors.APIError as retry_exc:
+                    raise map_api_error(retry_exc.code) from None
+                except (TimeoutError, httpx.TransportError, OSError) as retry_exc:
+                    raise GeminiTransientError("network") from retry_exc
+            else:
+                raise map_api_error(exc.code) from None
         except (TimeoutError, httpx.TransportError, OSError) as exc:
             # httpx.ConnectError/ReadTimeout không phải OSError — vẫn là lỗi mạng tạm thời.
             raise GeminiTransientError("network") from exc

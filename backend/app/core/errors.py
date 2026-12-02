@@ -87,6 +87,50 @@ _STATUS_TO_CODE: Final[dict[int, ErrorCode]] = {
 }
 
 
+_HUMAN_GUIDANCE_VI: Final[dict[ErrorCode, tuple[str, str, str]]] = {
+    ErrorCode.VALIDATION_ERROR: (
+        "Thông tin nhập chưa đầy đủ",
+        "Kiểm tra lại các ô được đánh dấu hoặc nhập nhanh 3 con số cơ bản.",
+        "OPEN_RECALCULATE",
+    ),
+    ErrorCode.UNSUPPORTED_MEDIA_TYPE: (
+        "Định dạng ảnh chưa hỗ trợ",
+        "Hãy chọn ảnh chụp màn hình hoặc ảnh chụp từ camera (JPG, PNG, WebP).",
+        "RETRY",
+    ),
+    ErrorCode.PAYLOAD_TOO_LARGE: (
+        "Ảnh tải lên hơi nặng",
+        "Chọn tối đa 4 ảnh chụp rõ nét; VayShield sẽ tự thu gọn giúp bạn.",
+        "RETRY",
+    ),
+    ErrorCode.PAIRING_CODE_INVALID: (
+        "Mã 6 ký tự chưa khớp",
+        "Nhờ người thân gửi lại mã mới (mỗi mã có hiệu lực 10 phút).",
+        "REPAIR_CODE",
+    ),
+    ErrorCode.PAIRING_LOCKED: (
+        "Mã ghép đôi đã tạm khóa an toàn",
+        "Vì nhập sai quá số lần cho phép, hãy tạo một mã 6 ký tự mới trên máy người vay.",
+        "REPAIR_CODE",
+    ),
+    ErrorCode.UPSTREAM_TIMEOUT: (
+        "Máy đọc ảnh đang phản hồi chậm",
+        "Bạn không cần chờ: nhập nhanh 3 con số vay, thực nhận và phải trả để tính ngay.",
+        "OPEN_RECALCULATE",
+    ),
+    ErrorCode.SERVICE_DEGRADED: (
+        "Chế độ hỗ trợ nhanh đang sẵn sàng",
+        "Bạn vẫn có thể nhập 3 con số để tính lãi hoặc xem thử các mẫu hợp đồng thực tế.",
+        "OPEN_RECALCULATE",
+    ),
+    ErrorCode.RATE_LIMITED: (
+        "Bạn đang bấm hơi nhanh",
+        "Đợi vài giây rồi thử lại để hệ thống bảo vệ tài khoản của bạn an toàn.",
+        "RETRY",
+    ),
+}
+
+
 class ErrorDetail(BaseModel):
     field: str = Field(description="Đường dẫn trường lỗi, vd 'body.images'")
     issue: str = Field(description="Mô tả ngắn (không chứa dữ liệu người dùng)")
@@ -97,6 +141,15 @@ class ErrorBody(BaseModel):
     message_vi: str
     trace_id: str
     details: list[ErrorDetail] | None = None
+    user_title_vi: str | None = Field(
+        default=None, description="Tiêu đề ngắn dễ hiểu dành cho người mới"
+    )
+    user_action_vi: str | None = Field(
+        default=None, description="Hướng dẫn 1 câu hành động tiếp theo"
+    )
+    recovery_action: str | None = Field(
+        default=None, description="Mã nút giải cứu gợi ý cho giao diện"
+    )
 
 
 class ErrorResponse(BaseModel):
@@ -134,11 +187,15 @@ def current_trace_id() -> str:
 def error_payload(
     code: ErrorCode, message_vi: str | None = None, details: list[ErrorDetail] | None = None
 ) -> dict[str, Any]:
+    guidance = _HUMAN_GUIDANCE_VI.get(code)
     body = ErrorBody(
         code=code,
         message_vi=message_vi or DEFAULT_MESSAGES_VI[code],
         trace_id=current_trace_id(),
         details=details,
+        user_title_vi=guidance[0] if guidance else None,
+        user_action_vi=guidance[1] if guidance else None,
+        recovery_action=guidance[2] if guidance else None,
     )
     return ErrorResponse(error=body).model_dump(mode="json", exclude_none=True)
 

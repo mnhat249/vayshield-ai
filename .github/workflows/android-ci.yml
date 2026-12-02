@@ -1,0 +1,39 @@
+name: Android CI
+
+on:
+  push:
+    paths:
+      - "android-app/**"
+      - "benchmark-dataset/labels/notif.json"
+      - ".github/workflows/android-ci.yml"
+  pull_request:
+    paths:
+      - "android-app/**"
+      - "benchmark-dataset/labels/notif.json"
+      - ".github/workflows/android-ci.yml"
+
+jobs:
+  android-test-and-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Run pure Kotlin core unit tests (HSM, Finance, VS-Notif-100 Zero-OTP Gate)
+        run: gradle :core:hsm-engine:test :core:zero-otp-gate:test --stacktrace
+
+      - name: Build both flavors (prodHardened & stageProjection) and run Android Lint
+        run: gradle assembleProdHardenedDebug assembleStageProjectionDebug lintProdHardenedDebug --stacktrace

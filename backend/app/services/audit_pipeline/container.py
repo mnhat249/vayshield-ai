@@ -14,6 +14,7 @@ T11, ghi trong "Cần quyết định"); chưa đấu thì nạp lười ở req
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Annotated
@@ -25,7 +26,9 @@ from redis.asyncio import Redis
 
 from ai_pipeline.extraction import ExtractionPipeline
 from ai_pipeline.extraction.cascade import CascadeConfig, ModelCascade
+from ai_pipeline.extraction.conformal import DEFAULT_CALIBRATED_Q_HAT, ConformalRouter
 from ai_pipeline.extraction.gemini_client import ApiKeyPool, GeminiClient
+from ai_pipeline.extraction.roi import adaptive_roi_crop
 from app.core import redis as core_redis
 from app.core.clock import Clock, get_clock
 from app.core.config import AppEnv, Settings, get_settings
@@ -46,6 +49,7 @@ from app.services.audit_pipeline.ports import (
     NullMulePort,
     NullShieldHook,
     RagLegalExplainer,
+    SeedLegalExplainer,
     ShieldHook,
     SpeechToText,
     StoreShieldHook,
@@ -58,10 +62,35 @@ from app.services.audit_pipeline.repository import (
     SqlAuditRepository,
     SqlDeviceRepository,
 )
-from app.verdict import LenderRegistry, PgLenderRegistry
+from app.verdict import InMemoryLenderRegistry, LenderRegistry, PgLenderRegistry
 from app.verdict.registry import LenderRecord
 
 logger = get_logger("vayshield.audit_pipeline.container")
+
+
+def build_local_seed_registry() -> InMemoryLenderRegistry:
+    """Nạp sổ 26 ngân hàng & công ty tài chính NHNN đã đối chiếu từ ``seeds.data.LENDERS``."""
+    from app.core.schemas.common import LegalCategory
+    from seeds.data import LENDERS
+
+    records = [
+        LenderRecord(
+            entity_code=item.entity_code,
+            legal_category=LegalCategory(item.legal_category),
+            official_short_name=item.short_name,
+            official_legal_name=item.official_legal_name or item.short_name,
+            aliases=item.aliases,
+            official_domains=item.domains,
+            official_hotlines=item.hotlines,
+            android_packages=tuple(
+                name for pkg in item.android_packages if (name := pkg.get("packageName"))
+            ),
+            sandbox_cap_vnd=item.sandbox_cap_vnd,
+            is_active=item.verified,
+        )
+        for item in LENDERS
+    ]
+    return InMemoryLenderRegistry(records)
 
 
 class UnconfiguredRegistry:
@@ -177,7 +206,11 @@ def build_pipeline(
 
         client = GoogleGenAIClient()
     pool = ApiKeyPool(list(keys), clock)
-    return ExtractionPipeline(ModelCascade(client, pool, CascadeConfig.from_settings(settings)))
+    return ExtractionPipeline(
+        ModelCascade(client, pool, CascadeConfig.from_settings(settings)),
+        router=ConformalRouter(q_hat=DEFAULT_CALIBRATED_Q_HAT),
+        roi_cropper=adaptive_roi_crop,
+    )
 
 
 def _try[T](factory: Callable[[], T], what: str) -> T | None:
@@ -227,6 +260,8 @@ def build_services(
                 services_ref[0].trust_loaded = True
 
             refresher = _refresh
+        elif settings.app_env is AppEnv.LOCAL:
+            registry = build_local_seed_registry()
         else:
             registry = UnconfiguredRegistry()
     gemini = pipeline or build_pipeline(settings.gemini_api_keys, None, settings, clock)
@@ -242,13 +277,22 @@ def build_services(
         shield = NullShieldHook()
         if redis is not None:
             shield = _build_shield_hook(redis, clock, has_db)
+    default_legal: LegalExplainer = (
+        RagLegalExplainer(clock)
+        if has_db
+        else (SeedLegalExplainer() if settings.app_env is AppEnv.LOCAL else NullLegalExplainer())
+    )
+    resolved_signer = signer or _try(lambda: Ed25519Signer.from_settings(settings), "ed25519")
+    if resolved_signer is None and settings.app_env is AppEnv.LOCAL:
+        logger.info("local_ephemeral_ed25519_signer_enabled")
+        resolved_signer = Ed25519Signer(os.urandom(32), settings.ed25519_policy_key_id)
     services = AuditServices(
         settings=settings,
         clock=clock,
         registry=registry,
         devices=devices or (SqlDeviceRepository() if has_db else InMemoryDeviceRepository()),
         audits=audits or (SqlAuditRepository() if has_db else InMemoryAuditRepository()),
-        legal=legal or (RagLegalExplainer(clock) if has_db else NullLegalExplainer()),
+        legal=legal or default_legal,
         mule=mule,
         shield=shield,
         cpu=CpuPool(cpu_workers),
@@ -256,7 +300,7 @@ def build_services(
         pipeline=gemini,
         vip_pipeline=vip,
         stt=stt,
-        signer=signer or _try(lambda: Ed25519Signer.from_settings(settings), "ed25519"),
+        signer=resolved_signer,
         indexer=indexer,
         limiter=CompositeRateLimiter.from_settings(redis, settings) if redis is not None else None,
         redis=redis,
@@ -338,6 +382,7 @@ __all__ = [
     "Audit",
     "AuditServices",
     "UnconfiguredRegistry",
+    "build_local_seed_registry",
     "build_pipeline",
     "build_services",
     "get_audit_services",

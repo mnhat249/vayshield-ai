@@ -19,6 +19,8 @@ dependencies = [
     "asyncpg>=0.30",
     "pgvector>=0.3.6",
     "redis>=5.2",
+    "fakeredis[lua]>=2.26",
+    "lupa>=2.2",
     "uuid6>=2024.7.10",
     # AI / Vision
     "google-genai>=1.0",
@@ -33,6 +35,7 @@ dependencies = [
     "pywebpush>=2.0",
     # Reports (triage PDF)
     "fpdf2>=2.8",
+    "edge-tts>=7.4.2",
 ]
 
 [dependency-groups]
@@ -82,7 +85,7 @@ exclude = ["^\\.venv/", "^migrations/"]
 warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
-module = ["cv2.*", "zxing_cpp.*", "pywebpush.*", "fakeredis.*", "lupa.*", "pgvector.*", "fpdf.*", "uuid6.*"]
+module = ["cv2.*", "zxing_cpp.*", "pywebpush.*", "fakeredis.*", "lupa.*", "pgvector.*", "fpdf.*", "uuid6.*", "edge_tts.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

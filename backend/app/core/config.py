@@ -27,22 +27,46 @@ class AppEnv(StrEnum):
     PRODUCTION = "production"
 
 
-_DEV_ONLY_PREFIXES = ("dev-only", "change-me", "changeme")
+_DEV_ONLY_MARKERS = (
+    "dev-only",
+    "change-me",
+    "changeme",
+    "replace-me",
+    "placeholder",
+    "example.invalid",
+    "dummy-secret",
+    "local-dev",
+    "sample-key",
+    "not-for-prod",
+)
+
+
+def _normalize_marker_bytes(raw: bytes) -> bytes:
+    return raw.lower().replace(b"_", b"-").replace(b" ", b"-")
 
 
 def _looks_dev_only(secret: SecretStr | None) -> bool:
-    """True nếu giá trị (hoặc bản giải base64 của nó) bắt đầu bằng dấu hiệu dev-only/mẫu."""
+    """True nếu giá trị (hoặc base64 của nó) chứa dấu hiệu dev-only/mẫu hoặc toàn 0."""
     if secret is None:
         return False
     raw = secret.get_secret_value().strip()
-    candidates = [raw.lower().encode("utf-8", "ignore")]
+    if len(raw) >= 16 and set(raw) == {"0"}:
+        return True
+    candidates: list[bytes] = [raw.encode("utf-8", "ignore")]
     for decoder in (base64.b64decode, base64.urlsafe_b64decode):
         try:
             padded = raw + "=" * (-len(raw) % 4)
-            candidates.append(decoder(padded).lower())
+            decoded = decoder(padded)
+            if len(decoded) >= 16 and all(b == 0 for b in decoded):
+                return True
+            candidates.append(decoded)
         except (binascii.Error, ValueError):
             continue
-    return any(c.startswith(tuple(p.encode() for p in _DEV_ONLY_PREFIXES)) for c in candidates)
+    markers = tuple(m.encode() for m in _DEV_ONLY_MARKERS)
+    return any(
+        any(marker in _normalize_marker_bytes(candidate) for marker in markers)
+        for candidate in candidates
+    )
 
 
 def _split_csv(value: Any) -> Any:
@@ -81,9 +105,9 @@ class Settings(BaseSettings):
     # --- Gemini (File 1 ADR-04, File 6 §1.2 mục 3) ------------------------
     gemini_api_keys: CsvSecretList = Field(default_factory=list)  # pool công cộng
     gemini_vip_keys: CsvSecretList = Field(default_factory=list)  # pool riêng giám khảo
-    gemini_model_primary: str = "gemini-2.5-flash"
-    gemini_model_escalation: str = "gemini-2.5-pro"
-    gemini_model_secondary: str = "gemini-2.5-flash-lite"
+    gemini_model_primary: str = "gemini-3.5-flash-lite"
+    gemini_model_escalation: str = "gemini-3.8-flash"
+    gemini_model_secondary: str = "gemini-3.1-flash-lite"
     gemini_soft_timeout_s: float = Field(default=4.5, gt=0)  # S2-EC46
     gemini_failover_timeout_s: float = Field(default=6.0, gt=0)  # File 2 §3.1
     gemini_daily_budget_usd: float = Field(default=5.0, ge=0)
@@ -107,18 +131,26 @@ class Settings(BaseSettings):
     vapid_subject: str = "mailto:security@example.invalid"
 
     # --- SMS / Email fallback (File 4 §4.2(C)) ----------------------------
-    sms_provider: str = "fake"  # fake | <tên nhà cung cấp>
+    sms_provider: str = "fake"  # fake | webhook | speedsms
     sms_api_base_url: str | None = None
     sms_api_key: SecretStr | None = None
     sms_api_secret: SecretStr | None = None
     sms_sender_id: str = "VAYSHIELD"
-    email_provider: str = "fake"
+    email_provider: str = "fake"  # fake | resend
     email_api_key: SecretStr | None = None
     email_from: str = "no-reply@example.invalid"
 
+    # --- TTS tiếng Việt server (EC-AI26) ----------------------------------
+    tts_provider: str = "none"  # none | edge
+
     # --- CORS (EC-DB24, EC-OPS18) -----------------------------------------
     cors_origins: CsvList = Field(
-        default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:3000"]
+        default_factory=lambda: [
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://localhost:3001",
+            "http://127.0.0.1:3001",
+        ]
     )
 
     # --- Sandbox Mode (File 4 EC-DB16, File 6 §1.2 mục 3, EC-OPS10) -------
@@ -190,6 +222,11 @@ class Settings(BaseSettings):
                     "PEPPER_MULE_ACCOUNT_PREV": self.pepper_mule_account_prev,
                     "ED25519_POLICY_PRIVATE_KEY": self.ed25519_policy_private_key,
                     "JWT_OPS_SECRET": self.jwt_ops_secret,
+                    "SANDBOX_VIP_CODE": self.sandbox_vip_code,
+                    "JUDGE_OPS_QUICK_LOGIN_CODE": self.judge_ops_quick_login_code,
+                    "VAPID_PRIVATE_KEY": self.vapid_private_key,
+                    "SMS_API_KEY": self.sms_api_key,
+                    "EMAIL_API_KEY": self.email_api_key,
                 }.items()
                 if _looks_dev_only(value)
             ]

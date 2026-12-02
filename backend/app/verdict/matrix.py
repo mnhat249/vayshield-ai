@@ -345,11 +345,16 @@ def decide_verdict(
         if interval.kernel_signal is None:
             interval = interval.raised_to(spiral.period_apr)
 
-    # Trục 1: phí trước giải ngân & biến tướng.
+    # Trục 1: phí trước giải ngân, tài khoản mồi Pre-SIMO đã đạt quorum & biến tướng.
     advance_fee = _upfront_demanded(extraction, interval)
     if advance_fee:
         contradictions.append(Contradiction.ADVANCE_FEE_DEMANDED)
         fired.add(VerdictCode.V_RED_ADVANCE_FEE)
+    if provenance.qr_mule_quorum_hit:
+        contradictions.append(Contradiction.MULE_QUORUM_HIT)
+        fired.add(VerdictCode.V_RED_ADVANCE_FEE)
+    if provenance.prompt_injection_suspected:
+        contradictions.append(Contradiction.PROMPT_INJECTION_SUSPECTED)
     if morph is SpecialMorphology.SCAM_RECOVERY_FRAUD:
         contradictions.append(Contradiction.SCAM_RECOVERY_FRAUD)
         fired.add(VerdictCode.V_RED_ADVANCE_FEE)
@@ -465,6 +470,17 @@ def _build(
     if extraction.stated_annual_rate is not None:
         values["stated"] = fmt_pct(extraction.stated_annual_rate)
         values["actual"] = values["apr"]
+        deception_note = ""
+        if (
+            apr_display is not None
+            and extraction.stated_annual_rate > 0
+            and apr_display / extraction.stated_annual_rate >= 2.0
+        ):
+            mult = f"{apr_display / extraction.stated_annual_rate:.1f}".replace(".", ",")
+            deception_note = f" (cao gấp {mult} lần mức quảng cáo)"
+        values["deception_note"] = deception_note
+    else:
+        values["deception_note"] = ""
     if extraction.rollover is not None and spiral is not None:
         values["fee"] = fmt_vnd(extraction.rollover.extension_fee_vnd)
         values["days"] = str(extraction.rollover.extension_period_days)

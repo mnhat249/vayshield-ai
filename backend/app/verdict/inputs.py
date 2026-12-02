@@ -135,6 +135,8 @@ class Provenance:
     package_name: str | None = None
     beneficiary_is_personal_account: bool | None = None
     account_frozen_notice: bool = False
+    qr_mule_quorum_hit: bool = False
+    prompt_injection_suspected: bool = False
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

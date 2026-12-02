@@ -40,19 +40,24 @@ def test_lender_entity_codes_unique_and_categories_valid() -> None:
         "LICENSED_PAWN_CHAIN",
         "BNPL_WALLET_PROVIDER",
     }
-    assert sum(x.legal_category == "COMMERCIAL_BANK" for x in data.LENDERS) >= 5
-    assert sum(x.legal_category == "LICENSED_FINCO" for x in data.LENDERS) >= 10
+    assert sum(x.legal_category == "COMMERCIAL_BANK" for x in data.LENDERS) >= 10
+    assert sum(x.legal_category == "LICENSED_FINCO" for x in data.LENDERS) == 16
 
 
-def test_no_fabricated_official_data_all_unverified() -> None:
-    """Không bịa: package/cert/domain rỗng; chưa kiểm chứng thì verified=False."""
+def test_verified_official_lenders_and_provisions_no_fake_certs() -> None:
+    """R04: 10 ngân hàng + đủ 16 FinCo cấp phép & 9 điều luật đều verified=True; không bịa cert."""
     for x in data.LENDERS:
-        assert x.verified is False
-        assert x.android_packages == () and x.domains == ()
-    hotlines = {h for x in data.LENDERS for h in x.hotlines}
-    assert hotlines <= {"1900 633 633"}  # chỉ ví dụ trong đặc tả File 4
+        assert x.verified is True, x.entity_code
+        assert x.official_legal_name, x.entity_code
+        for pkg in x.android_packages:
+            assert pkg["packageName"]
+            assert pkg["signingCertSha256"] is None  # chưa trích từ APK thật -> tuyệt đối không bịa
+    assert sum(bool(x.hotlines) for x in data.LENDERS) >= 25
+    assert sum(bool(x.domains) for x in data.LENDERS) >= 25
     for p in data.PROVISIONS:
-        assert p.verified is False
+        assert p.verified is True, p.clause_code
+        assert p.verbatim_content.strip(), p.clause_code
+        assert p.effective_date != data.UNKNOWN_DATE, p.clause_code
 
 
 def test_normalize_name_strips_diacritics() -> None:
@@ -116,15 +121,19 @@ def test_migration_0002_is_additive_and_idempotent() -> None:
         assert "IF NOT EXISTS" in line
 
 
-def test_nd94_date_and_cap_from_spec_unknown_dates_are_sentinel() -> None:
-    """File 1 §1.2: NĐ 94/2025 hiệu lực 2025-07-01; ngày không có trong spec -> sentinel."""
+def test_verified_provision_dates_and_nd94_cap() -> None:
+    """R04: toàn bộ điều luật có ngày hiệu lực thật (không còn UNKNOWN_DATE 1970-01-01)."""
     by = {p.clause_code: p for p in data.PROVISIONS}
+    assert by["BLDS_2015_D468"].effective_date == "2017-01-01"
+    assert by["BLHS_2015_D201"].effective_date == "2018-01-01"
+    assert by["NQ_01_2021_HDTP"].effective_date == "2021-12-24"
+    assert by["TCTD_2024_D15"].effective_date == "2024-07-01"
+    assert by["TCTD_2024_D100"].effective_date == "2024-07-01"
+    assert by["TT_43_2016_NHNN"].effective_date == "2017-03-15"
+    assert by["TT_18_2019_NHNN"].effective_date == "2020-01-01"
     assert by["ND_94_2025"].effective_date == "2025-07-01"
     assert "400 triệu" in by["ND_94_2025"].plain_summary_vi
-    for code, p in by.items():
-        if code != "ND_94_2025":
-            assert p.effective_date == data.UNKNOWN_DATE, code
-    assert "chưa đối chiếu" in by["TCTD_2024_D100"].plain_summary_vi.lower()
+    assert "chưa đối chiếu" not in by["TCTD_2024_D100"].plain_summary_vi.lower()
 
 
 def test_inferred_tt43_to_tctd_edge_removed() -> None:
@@ -186,9 +195,9 @@ async def test_seed_idempotent_counts_pg(pg_admin: AsyncEngine, pg: AsyncEngine)
         flags = (
             await c.execute(
                 text(
-                    "SELECT (SELECT bool_or(verified) FROM licensed_lender_registry"
+                    "SELECT (SELECT bool_and(verified) FROM licensed_lender_registry"
                     " WHERE entity_code ~ '^(BANK|FINCO)_'),"
-                    " (SELECT bool_or(verified) FROM legal_provision_nodes)"
+                    " (SELECT bool_and(verified) FROM legal_provision_nodes)"
                 )
             )
         ).one()
@@ -201,5 +210,5 @@ async def test_seed_idempotent_counts_pg(pg_admin: AsyncEngine, pg: AsyncEngine)
                 )
             )
         ).scalar_one()
-    assert flags[0] is False and flags[1] is False
+    assert flags[0] is True and flags[1] is True
     assert bad == 0

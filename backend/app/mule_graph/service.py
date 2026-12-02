@@ -35,6 +35,9 @@ from app.security.blind_index import BlindIndexer, BlindIndexKind, normalize_mul
 from app.security.envelope import EnvelopeCipher, record_aad
 
 QUORUM_MIN_DEVICES: Final = 2
+# D5: Ngưỡng tổng trọng số bằng chứng chống Sybil vu khống bằng kênh yếu (2 báo cáo thoại đơn thuần
+# chỉ đạt 0.40 < 0.55 nên cần ít nhất 3 máy hoặc 1 bằng chứng mật mã VietQR/OCR).
+MIN_QUORUM_EVIDENCE_WEIGHT: Final = 0.55
 CLUSTER_WINDOW: Final = timedelta(hours=6)
 DEFAULT_CONFIDENCE: Final = 0.35
 MAX_CONFIDENCE: Final = 0.99
@@ -67,10 +70,38 @@ def va_prefix_of(account_no: str) -> str | None:
     return account_no[: 8 if len(account_no) >= 12 else 6]
 
 
+def effective_evidence_weight(edges: Sequence[MuleEdgeRecord]) -> float:
+    """Tổng trọng số kênh mạnh nhất của từng thiết bị độc lập (chống 1 thiết bị spam nhiều cạnh)."""
+    best: dict[UUID, float] = {}
+    for e in edges:
+        w = EVIDENCE_WEIGHTS[e.evidence_channel]
+        best[e.reporter_device_id] = max(best.get(e.reporter_device_id, 0.0), w)
+    return round(sum(best.values()), 4)
+
+
+def has_credible_quorum(edges: Sequence[MuleEdgeRecord], quorum: int) -> bool:
+    """D5 (Sybil-Weighted Quorum): cần >= 2 thiết bị độc lập VÀ tổng trọng số bằng chứng >= 0.55."""
+    return quorum >= QUORUM_MIN_DEVICES and (
+        effective_evidence_weight(edges) >= MIN_QUORUM_EVIDENCE_WEIGHT
+    )
+
+
+def campaign_velocity_per_hour(
+    edges: Sequence[MuleEdgeRecord], now: datetime, window: timedelta = CLUSTER_WINDOW
+) -> float:
+    """Tốc độ bùng phát chiến dịch (số báo cáo / giờ trong cửa sổ trượt)."""
+    window_start = now - window
+    recent = [e for e in edges if e.created_at >= window_start]
+    if not recent:
+        return 0.0
+    hours = max(window.total_seconds() / 3600.0, 1e-6)
+    return round(len(recent) / hours, 2)
+
+
 def compute_confidence(edges: Sequence[MuleEdgeRecord], quorum: int) -> float:
-    """Dưới quorum: chặn ở 0.35 (chống vu khống bởi 1 nguồn). Đủ quorum: noisy-OR trọng số,
-    MỖI THIẾT BỊ chỉ góp 1 lần với kênh mạnh nhất (1 thiết bị bơm nhiều cạnh không đẩy điểm lên)."""
-    if quorum < QUORUM_MIN_DEVICES:
+    """Dưới quorum đáng tin cậy: chặn ở 0.35 (chống vu khống bởi 1 nguồn / Sybil kênh yếu).
+    Đủ quorum: noisy-OR trọng số, MỖI THIẾT BỊ chỉ góp 1 lần với kênh mạnh nhất."""
+    if not has_credible_quorum(edges, quorum):
         return DEFAULT_CONFIDENCE
     best: dict[UUID, float] = {}
     for e in edges:
@@ -93,6 +124,7 @@ class ReportResult:
     is_dynamic_va_range: bool
     cluster_distinct_devices: int = 0
     cluster_severity: SeverityLevel | None = None
+    cluster_velocity_per_hour: float = 0.0
 
 
 ThreatSignalSink = Callable[[OpsThreatSignal], Awaitable[object]]
@@ -203,6 +235,7 @@ class MuleGraphService:
             is_dynamic_va_range=final.is_dynamic_va_range,
             cluster_distinct_devices=cluster_info[0],
             cluster_severity=cluster_info[1],
+            cluster_velocity_per_hour=cluster_info[3],
         )
 
     async def _rebuild(
@@ -213,13 +246,12 @@ class MuleGraphService:
         lender_id: UUID | None,
         va_hmac: str | None,
         va_candidates: Sequence[str],
-    ) -> tuple[int, SeverityLevel | None, bool]:
+    ) -> tuple[int, SeverityLevel | None, bool, float, int]:
         """Tính lại trạng thái đỉnh + dải VA + cụm (trong giao dịch của caller).
 
-        Quorum của MỖI STK chỉ tính từ thiết bị đã báo chính STK đó. Tín hiệu dải VA (nhiều STK
-        cùng ``(bank_bin, va_prefix_hmac)``) chỉ gom cụm và leo thang ở MỨC CỤM, không lan
-        ``QUORUM_REACHED``/độ tin cậy xuống STK chưa đủ quorum riêng (tránh gán nhầm STK hợp lệ
-        chỉ vì trùng 6–8 số đầu).
+        Quorum của MỖI STK chỉ tính từ thiết bị đã báo chính STK đó kèm trọng số bằng chứng
+        chống Sybil (D5). Tín hiệu dải VA chỉ gom cụm ở MỨC CỤM, không lan QUORUM xuống STK
+        chưa đủ quorum riêng.
         """
         node = await self._node(node_id)
         group = [node]
@@ -228,14 +260,24 @@ class MuleGraphService:
         in_range = len(group) >= QUORUM_MIN_DEVICES  # >= 2 STK khác đuôi cùng dải (EC-DB02)
         edges = await self._repo.edges_for_nodes([n.id for n in group])
         cluster_id: UUID | None = None
-        cluster_info: tuple[int, SeverityLevel | None, bool] = (0, None, False)
+        cluster_info: tuple[int, SeverityLevel | None, bool, float, int] = (
+            0,
+            None,
+            False,
+            0.0,
+            len(group),
+        )
         if in_range:
-            cluster, escalated = await self._ensure_cluster(group, edges, now, scam_trap, lender_id)
+            cluster, escalated, recent_devices, velocity = await self._ensure_cluster(
+                group, edges, now, scam_trap, lender_id
+            )
             cluster_id = cluster.id
             cluster_info = (
-                len({e.reporter_device_id for e in edges}),
+                recent_devices,
                 cluster.severity_level,
                 escalated,
+                velocity,
+                len(group),
             )
         for n in group:
             own = [e for e in edges if e.mule_node_id == n.id]
@@ -246,7 +288,7 @@ class MuleGraphService:
             ):
                 n.simo_dossier_status = (
                     SimoDossierStatus.QUORUM_REACHED
-                    if quorum >= QUORUM_MIN_DEVICES
+                    if has_credible_quorum(own, quorum)
                     else SimoDossierStatus.OBSERVING
                 )
                 n.threat_confidence = compute_confidence(own, quorum)
@@ -272,8 +314,8 @@ class MuleGraphService:
         now: datetime,
         scam_trap: ScamTrap,
         lender_id: UUID | None,
-    ) -> tuple[ClusterRecord, bool]:
-        """Trả (cụm, vừa leo lên CRITICAL_WAVE ở lần gọi này)."""
+    ) -> tuple[ClusterRecord, bool, int, float]:
+        """Trả (cụm, vừa leo lên CRITICAL_WAVE, số thiết bị trong 6 giờ, tốc độ báo cáo/giờ)."""
         existing_id = next((n.cluster_id for n in group if n.cluster_id is not None), None)
         cluster = await self._repo.get_cluster(existing_id) if existing_id else None
         if cluster is None:
@@ -300,20 +342,26 @@ class MuleGraphService:
         )
         day_start = now - timedelta(hours=24)
         cluster.incident_count_24h = max(1, sum(1 for e in edges if e.created_at >= day_start))
+        velocity = campaign_velocity_per_hour(edges, now)
         vecs = [e.scam_script_vec for e in edges if e.scam_script_vec is not None]
         if vecs:
             usable = [v for v in vecs if all(math.isfinite(x) for x in v) and any(v)]
             if usable:
                 cluster.centroid_embedding = robust_centroid(usable)
         await self._repo.save_cluster(cluster)
-        return cluster, (cluster.severity_level is SeverityLevel.CRITICAL_WAVE and not was_critical)
+        return (
+            cluster,
+            (cluster.severity_level is SeverityLevel.CRITICAL_WAVE and not was_critical),
+            len(recent),
+            velocity,
+        )
 
     @staticmethod
     async def _emit_signals(
         sink: ThreatSignalSink,
         node: MuleNodeRecord,
         prev_status: SimoDossierStatus | None,
-        cluster_info: tuple[int, SeverityLevel | None, bool],
+        cluster_info: tuple[int, SeverityLevel | None, bool, float, int],
         now: datetime,
     ) -> None:
         """Best-effort, sau commit: lỗi phát tín hiệu KHÔNG làm hỏng báo cáo mule.
@@ -355,7 +403,8 @@ class MuleGraphService:
                     occurred_at=now,
                     summary_vi=(
                         "Cụm tài khoản ảo động leo thang CRITICAL_WAVE "
-                        f"({cluster_info[0]} thiết bị trong cửa sổ 6 giờ)."
+                        f"({cluster_info[0]} thiết bị trong cửa sổ 6 giờ) — "
+                        f"{cluster_info[4]} STK cùng dải, tốc độ {cluster_info[3]:.2f} báo cáo/giờ."
                     ),
                 )
             )

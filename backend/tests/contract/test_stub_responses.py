@@ -29,8 +29,21 @@ from tests.contract._helpers import (
     validator_for_ref,
 )
 
-NO_AUTH_OPS = {"devicesRegister", "familyPairConfirm", "opsAuthToken", "sandboxCreateSession"}
-MULTIPART_OR_STREAM_OPS = {"auditsContractStream", "auditsVoiceTerms", "opsLiveFeed"}
+NO_AUTH_OPS = {
+    "devicesRegister",
+    "familyPairConfirm",
+    "opsAuthToken",
+    "sandboxCreateSession",
+    "journeyBootstrap",
+    "journeyQuickCalculate",
+    "journeyTrySample",
+}
+MULTIPART_OR_STREAM_OPS = {
+    "auditsContractStream",
+    "auditsVoiceTerms",
+    "opsLiveFeed",
+    "journeyTrySample",
+}
 
 
 def _route_by_operation(app: FastAPI, operation_id: str) -> APIRoute | None:
@@ -299,11 +312,11 @@ def test_ec_db12_invalid_ws_ticket_closes_4401_after_accept(
     assert exc.value.code == 4401
 
 
-async def test_contract_stream_rejects_png_as_json_415(
+async def test_contract_stream_rejects_gif_as_json_415(
     client: httpx.AsyncClient, device_headers: dict[str, str]
 ) -> None:
-    """File 4 §4.2(A): chỉ webp/jpeg."""
-    files = [("images", ("x.png", io.BytesIO(b"\x89PNG\r\n\x1a\n"), "image/png"))]
+    """Chấp nhận jpeg/webp/png; chặn gif/pdf/svg bằng 415 JSON."""
+    files = [("images", ("x.gif", io.BytesIO(b"GIF89a"), "image/gif"))]
     data = {"metadata_json": json.dumps({"capture_source": "SCREENSHOT"})}
     resp = await client.post(
         "/api/v1/audits/contract-stream", files=files, data=data, headers=device_headers

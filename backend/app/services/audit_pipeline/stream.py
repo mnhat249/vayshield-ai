@@ -312,6 +312,7 @@ async def contract_events(services: AuditServices, job: StreamJob) -> AsyncGener
             services.redis, meta.linked_apk_audit_id, principal.device_id
         )
 
+        t_qr_start = services.clock.monotonic()
         try:
             qr = await qr_task
         except Exception:
@@ -322,15 +323,23 @@ async def contract_events(services: AuditServices, job: StreamJob) -> AsyncGener
             if qr.found and qr.bank_bin and qr.account_no
             else False
         )
+        vietqr_ms = int((services.clock.monotonic() - t_qr_start) * 1000)
         yield format_sse("audit.vietqr_decoded", _vietqr_event(qr, quorum_hit))
 
+        t_vlm_wait = services.clock.monotonic()
         outcome = await extract_task
+        vlm_ms = int((services.clock.monotonic() - job.started) * 1000)
         if outcome is None:
             degraded = LoanFacts(
                 ambiguous=True,
                 confidence=0.0,
                 apk_signature_ok=provenance.signature_ok,
                 package_name=provenance.package_name,
+                qr_mule_quorum_hit=quorum_hit,
+                prompt_injection_suspected=(
+                    qr.injection_detected
+                    or any(img.hidden_text_suspected for img in job.ingest.images)
+                ),
             )
             await asyncio.shield(spawn(_save_degraded(services, job, degraded, qr.found)))
             yield _error_event(
@@ -357,11 +366,25 @@ async def contract_events(services: AuditServices, job: StreamJob) -> AsyncGener
                 fallback=FallbackMode.RETAKE_PHOTO,
             )
             return
+        # D2: Hợp nhất cờ Pre-SIMO Quorum + cờ taint Prompt Injection đa kênh (ảnh ẩn + QR Tag 62
+        # + scanner VLM) vào facts tất định trước khi đánh giá phán quyết.
+        hidden_text_hit = any(img.hidden_text_suspected for img in job.ingest.images)
+        injection_taint = (
+            qr.injection_detected or outcome.prompt_injection_suspected or hidden_text_hit
+        )
+        if quorum_hit or injection_taint:
+            facts = replace(
+                facts,
+                qr_mule_quorum_hit=quorum_hit,
+                prompt_injection_suspected=injection_taint,
+            )
         yield format_sse("audit.fields_extracted", _fields_event(facts))
 
+        t_assess_start = services.clock.monotonic()
         assessment = await services.cpu.run(
             partial(assess, facts, services.registry, daily_wage_vnd=job.wage_vnd)
         )
+        finance_verdict_ms = int((services.clock.monotonic() - t_assess_start) * 1000)
         # Side-effect (lưu audit, HSM, mule) khởi động TRƯỚC khi client nhận verdict và sống
         # tách khỏi kết nối: client ngắt giữa chừng vẫn có audit để /recalculate + HSM hard-stop.
         finalize = spawn(
@@ -381,7 +404,27 @@ async def contract_events(services: AuditServices, job: StreamJob) -> AsyncGener
             {**verdict_event.model_dump(), "contradictions": list(assessment.contradiction_codes)}
         )
         yield format_sse("audit.verdict_computed", verdict_event)
+        t_fin_start = services.clock.monotonic()
         cited = await asyncio.shield(finalize)  # audit đã lưu trước pha 5
+        finalize_ms = int((services.clock.monotonic() - t_fin_start) * 1000)
+        total_ms = int((services.clock.monotonic() - job.started) * 1000)
+        # D6: Structured Zero-PII 7-stage latency telemetry cho quan trắc SLA.
+        logger.info(
+            "audit_pipeline_telemetry",
+            extra={
+                "ingest_ms": job.elapsed_ms_at_start,
+                "vietqr_ms": vietqr_ms,
+                "vlm_wait_ms": int((services.clock.monotonic() - t_vlm_wait) * 1000),
+                "vlm_total_ms": vlm_ms,
+                "finance_verdict_ms": finance_verdict_ms,
+                "finalize_ms": finalize_ms,
+                "total_ms": total_ms,
+                "conformal_escalated": outcome.escalated,
+                "qr_mule_quorum_hit": quorum_hit,
+                "prompt_injection_taint": injection_taint,
+                "verdict_code": assessment.verdict.verdict_code.value,
+            },
+        )
         yield format_sse(
             "audit.legal_explained",
             AuditLegalExplained(

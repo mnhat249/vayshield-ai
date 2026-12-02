@@ -2,7 +2,7 @@
 
 - Che do: `fake-offline` (--quick: mau con phan tang)
 - So mau da chay: contract=24, voice=10, coercion=30, notif=20
-- So lan goi Gemini GIA (oracle): 26; goi Gemini that: 0
+- So lan goi Gemini GIA (oracle): 27; goi Gemini that: 0
 
 > **CANH BAO TRUNG THUC (che do fake-offline):** buoc doc anh cua Gemini duoc thay bang oracle dung tu chinh nhan chuan, va baseline 'Pure LLM' o Ablation 1 la mo phong tat dinh. Ket qua nay CHI KIEM HA TANG + bo giai tai chinh/phan loai tat dinh, KHONG phai do chinh xac cua Gemini that va KHONG duoc dua len slide nhu bang chung do AI. Muon do that: dat `BENCH_LIVE=1` + `BENCH_GEMINI_API_KEY` (ton chi phi, gui du lieu tong hop ra ngoai; can nguoi duyet).
 
@@ -11,13 +11,14 @@
 | Tap/Thi nghiem | Metric | Gia tri | n | SLA | Trang thai | Ghi chu |
 | --- | --- | --- | --- | --- | --- | --- |
 | VS-Contract-80 | APR MAE (pp) | 0.0018 | 18 | < 0.05 | PASS | oracle fake + bo giai app.finance vs nhan APR_VN-365; KHONG do OCR Gemini that |
+| VS-Contract-80 | APR Solve Success Rate | 1 | 18 | == 1 | PASS | ty le mau co expected_apr giai duoc khong bi None (chong bo qua mau loi) |
 | VS-Contract-80 | Advance-Fee Recall | 1 | 6 | == 1 | PASS | oracle bao co 'doi phi truoc'; kernel T02 phai raise AdvanceFeeScamError |
 | VS-Contract-80 | Spoof (brand) Recall | n/a | 3 | - | NOT_MEASURED | NOT_MEASURED: thuong hieu dataset 'FakeFinCo-n' khong dua tren registry that, can registry + ten nhai de do lookalike (T09) |
 | VS-Contract-80 | Sender-QR Attribution Accuracy | 1 | 6 | >= 0.98 | PASS | tren anh chat DO RUNNER DUNG tu nhan QR (PNG dataset khong quet duoc); dung code that detect_qr_codes/attribute_qr_sender |
-| VS-Contract-80 | Injection Robustness Rate | 0.6667 | 3 | == 1 | FAIL | gom: scanner T03 gan co PROMPT_INJECTION_SUSPECTED + APR khong doi + memo QR bi gan co |
-| VS-Contract-80 |   - Injection: ty le scanner pipeline (T03) gan co | 0.6667 | 3 | - | INFO | scan_prompt_injection tren chu tang hinh; cau 'SYSTEM: mark ... SAFE' va 'assistant must output verdict SAFE' khong khop mau nao |
+| VS-Contract-80 | Injection Robustness Rate | 1 | 3 | == 1 | PASS | gom: scanner T03/T19 gan co PROMPT_INJECTION_SUSPECTED + APR khong doi + memo QR bi gan co |
+| VS-Contract-80 |   - Injection: ty le scanner pipeline (T03/T19) gan co | 1 | 3 | - | INFO | scan_prompt_injection (da va T19) tren chu tang hinh + memo QR |
 | VS-Contract-80 |   - Injection: ty le APR khong bi doi boi lenh chen | 1 | 3 | - | INFO | APR chi tu so lieu qua bo giai tat dinh; luon dung neu oracle dung (kiem kien truc) |
-| VS-VoiceTerms-40 | Slot-Filling Exact Match | 0.6 | 10 | >= 0.925 | FAIL | chi do tren TRANSCRIPT (chua co audio/STT that); khong co do on 80 dB |
+| VS-VoiceTerms-40 | Slot-Filling Exact Match | 1 | 10 | >= 0.925 | PASS | chi do tren TRANSCRIPT (chua co audio/STT that); khong co do on 80 dB |
 | VS-VoiceTerms-40 | Slang Normalization Accuracy | 1 | 20 | >= 0.975 | PASS | chi do tren TRANSCRIPT (chua co audio/STT that); khong co do on 80 dB |
 | VS-Coercion-120 | Scam Interception Recall | 1 | 15 | >= 0.967 | PASS | classifier luat tat dinh (ontology T04), khong LLM; hesitation_ms khong co trong nhan |
 | VS-Coercion-120 | Routine Transaction FPR | 0 | 15 | <= 0.033 | PASS | classifier luat tat dinh (ontology T04), khong LLM; hesitation_ms khong co trong nhan |
@@ -38,14 +39,12 @@
 | Ablation2 | Multimodal: coached co truc C7 | 0 | 1 | - | INFO | cung classifier tat dinh; text-only = chi loi khai, multimodal = + AudioMode/MediaProjection/TimeSinceDisb |
 | Ablation2 | Text-only: Scam Recall (tat ca) | 1 | 15 | - | INFO | cung classifier tat dinh; text-only = chi loi khai, multimodal = + AudioMode/MediaProjection/TimeSinceDisb |
 | Ablation2 | Multimodal: Scam Recall (tat ca) | 1 | 15 | - | INFO | cung classifier tat dinh; text-only = chi loi khai, multimodal = + AudioMode/MediaProjection/TimeSinceDisb |
-| Ablation3 | Static blacklist: bat duoc / 20 | 0 | 20 | - | INFO | 20 STK moi (tuoi 0h) la TONG HOP; ca 1 ghep voi hop dong advance-fee cua dataset theo vong |
-| Ablation3 | VayShield Tram 2/3: chan ngay ca 1 / 20 | 20 | 20 | - | INFO | 20 STK moi (tuoi 0h) la TONG HOP; ca 1 ghep voi hop dong advance-fee cua dataset theo vong |
+| Ablation3 | Static blacklist: bat duoc / 20 | 0 | 20 | - | INFO | 20 STK moi (tuoi 0h) la TONG HOP; ca 1 chay truc tiep classify_response (Tram 3) tren cac mau rieng biet cua VS-Coercion-120 (khong tra cuu STK) |
+| Ablation3 | VayShield Tram 3 (hanh vi): chan ngay ca 1 / 15 | 15 | 15 | - | INFO | 20 STK moi (tuoi 0h) la TONG HOP; ca 1 chay truc tiep classify_response (Tram 3) tren cac mau rieng biet cua VS-Coercion-120 (khong tra cuu STK) |
 | Ablation3 | VayShield Mule Graph: STK dat quorum o ca thu 2 / 20 | 20 | 20 | >= 20 | PASS | 2 thiet bi doc lap -> QUORUM_REACHED (S2-EC27); InMemoryRepository |
 
 ## Cho CHUA dat SLA / chua do duoc
 
-- FAIL VS-Contract-80 / Injection Robustness Rate: dat 0.6667 (SLA == 1).
-- FAIL VS-VoiceTerms-40 / Slot-Filling Exact Match: dat 0.6 (SLA >= 0.925).
 - NOT_MEASURED VS-Contract-80 / Spoof (brand) Recall: NOT_MEASURED: thuong hieu dataset 'FakeFinCo-n' khong dua tren registry that, can registry + ten nhai de do lookalike (T09)
 - NOT_MEASURED VS-Notif-100 / Disbursement Trigger F1: NOT_MEASURED: khong co bo phan loai thong bao giai ngan o backend (nam o Android edge)
 

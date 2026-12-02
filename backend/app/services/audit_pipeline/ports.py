@@ -50,6 +50,25 @@ class NullLegalExplainer:
         return ()
 
 
+class SeedLegalExplainer:
+    """Trích dẫn điều luật đã đối chiếu từ ``seeds.data.PROVISIONS`` (môi trường local không DB)."""
+
+    def __init__(self) -> None:
+        from seeds.data import PROVISIONS
+
+        by_verdict: dict[str, list[CitedClause]] = {}
+        for prov in PROVISIONS:
+            if not prov.verified:
+                continue
+            clause = CitedClause(code=prov.clause_code, title=prov.title_vi)
+            for code in prov.applicable_verdicts:
+                by_verdict.setdefault(code, []).append(clause)
+        self._by_verdict = {k: tuple(v) for k, v in by_verdict.items()}
+
+    async def cited_clauses(self, verdict_code: str) -> tuple[CitedClause, ...]:
+        return self._by_verdict.get(verdict_code, ())
+
+
 class RagLegalExplainer:
     """Trích dẫn CÓ nguyên văn đã đối chiếu từ T13 (Verdict-Pinned). Cache theo mã phán quyết để
     ``/recalculate`` không phải chờ PostgreSQL; lỗi → rỗng (không bao giờ bịa điều luật)."""
