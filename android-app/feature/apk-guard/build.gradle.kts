@@ -28,9 +28,14 @@ dependencies {
     implementation(project(":core:hsm-engine"))
     implementation(project(":data:vault-network"))
     implementation(libs.androidx.core.ktx)
+    // ApkWarningActivity (ComponentActivity + setContent)
+    implementation(libs.androidx.activity.compose)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
+
+    // Test JVM thuần: matchOfficial (EC-UX21), evaluateMetadata, con trỏ quét bù getChangedPackages
+    testImplementation(libs.junit4)
 }

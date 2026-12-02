@@ -3,12 +3,15 @@ package vn.vayshield.feature.apkguard
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.os.Build
-import java.security.MessageDigest
 
 /**
  * Trạm 1 — Bộ kiểm định ứng dụng APK mới cài đặt (Offline-first + đồng bộ danh bạ NHNN).
  * Hỗ trợ Split APKs (EC-UX21) và phát hiện cài ngoài CH Play kèm tổ hợp quyền săn mồi danh bạ/ảnh.
+ *
+ * "Chính chủ" chỉ khi tên gói **và** chữ ký SHA-256 cùng khớp danh bạ — quyết định duy nhất qua
+ * [matchOfficial] (bất biến File 1 "Cryptographic Package Provenance").
  */
 object ApkGuardEvaluator {
 
@@ -18,13 +21,6 @@ object ApkGuardEvaluator {
         UNLICENSED_HIGH_RISK,
         UNKNOWN_LOW_RISK,
     }
-
-    data class OfficialEntity(
-        val shortName: String,
-        val packageName: String,
-        val hotline: String,
-        val brandTokens: List<String>,
-    )
 
     data class ApkInspectionResult(
         val packageName: String,
@@ -39,21 +35,8 @@ object ApkGuardEvaluator {
     )
 
     /** Đồng bộ 1:1 với `backend/seeds/data.py` (ngân hàng thương mại & công ty tài chính NHNN). */
-    val OFFICIAL_PACKAGES: List<OfficialEntity> = listOf(
-        OfficialEntity("Vietcombank", "com.VCB", "1900 54 54 13", listOf("vietcombank", "vcb")),
-        OfficialEntity("VietinBank", "com.vietinbank.ipay", "1900 55 88 68", listOf("vietinbank", "ipay")),
-        OfficialEntity("BIDV", "com.vnpay.bidv", "1900 92 47", listOf("bidv")),
-        OfficialEntity("Agribank", "com.vnpay.Agribank3g", "1900 55 88 18", listOf("agribank")),
-        OfficialEntity("Techcombank", "vn.com.techcombank.bb.app", "1800 588 822", listOf("techcombank", "tcb")),
-        OfficialEntity("MB Bank", "com.mbmobile", "1900 54 54 26", listOf("mbbank", "mb bank")),
-        OfficialEntity("ACB", "com.acb.mb.online", "1900 54 54 86", listOf("acb")),
-        OfficialEntity("VPBank", "com.vpbank.online", "1900 54 54 15", listOf("vpbank")),
-        OfficialEntity("Sacombank", "com.sacombank.scom", "1900 55 55 88", listOf("sacombank")),
-        OfficialEntity("TPBank", "tpb.mb.gprsandroid", "1900 58 58 85", listOf("tpbank")),
-        OfficialEntity("FE Credit", "vn.com.fecredit.online", "1900 6535", listOf("fe credit", "fecredit")),
-        OfficialEntity("Home Credit", "com.homecredit.vn.mscore", "1900 633 633", listOf("home credit", "homecredit")),
-        OfficialEntity("MoMo", "com.mservice.momotransfer", "1900 545 441", listOf("momo")),
-    )
+    val OFFICIAL_PACKAGES: List<OfficialEntity>
+        get() = ApkGuardDirectory.OFFICIAL_PACKAGES
 
     private val OFFICIAL_STORES = setOf(
         "com.android.vending",
@@ -71,6 +54,12 @@ object ApkGuardEvaluator {
 
     private val LOAN_KEYWORDS = listOf("vay", "credit", "tien", "fin", "loan", "cash", "dong")
 
+    private val NO_SIGNER_PLACEHOLDER = "0".repeat(64)
+
+    /**
+     * EC-UX21: `getPackageInfo` trả thông tin ở mức gói hợp nhất (base + mọi split APK dùng chung
+     * một chữ ký và manifest hợp nhất), nên quyền + chữ ký đọc ở đây đã đầy đủ cho App Bundle.
+     */
     @Suppress("DEPRECATION")
     fun inspectInstalledPackage(context: Context, packageName: String): ApkInspectionResult? {
         val pm = context.packageManager
@@ -92,7 +81,7 @@ object ApkGuardEvaluator {
             }
         }.getOrNull()
 
-        val certSha = extractSigningCertSha256(info)
+        val signers = runCatching { extractSignerSha256(info) }.getOrDefault(emptyList())
         val requested = info.requestedPermissions?.toList().orEmpty()
         val dangerous = requested.filter { it in PREDATORY_PERMISSIONS }
 
@@ -100,35 +89,80 @@ object ApkGuardEvaluator {
             packageName = packageName,
             appLabel = label,
             installerPackage = installer,
-            signingCertSha256 = certSha,
+            signerSha256 = signers,
             dangerousPermissions = dangerous,
         )
     }
 
+    /**
+     * @param signerSha256 chữ ký SHA-256 của gói (phần tử đầu = signer hiện tại), gồm cả lịch sử
+     *   rotation. Thứ tự chỉ dùng cho trường hiển thị `signingCertSha256`; so khớp dùng cả tập.
+     */
     fun evaluateMetadata(
         packageName: String,
         appLabel: String,
         installerPackage: String?,
-        signingCertSha256: String,
+        signerSha256: List<String>,
         dangerousPermissions: List<String>,
+        directory: OfficialDirectory = ApkGuardDirectory.DIRECTORY,
     ): ApkInspectionResult {
-        val exactOfficial = OFFICIAL_PACKAGES.firstOrNull { it.packageName == packageName }
-        if (exactOfficial != null) {
-            return ApkInspectionResult(
-                packageName = packageName,
-                appLabel = appLabel,
-                installerPackage = installerPackage,
-                signingCertSha256 = signingCertSha256,
-                dangerousPermissions = dangerousPermissions,
+        val primarySigner = signerSha256.firstNotNullOfOrNull { normalizeSha256(it) }
+            ?: NO_SIGNER_PLACEHOLDER
+
+        fun result(
+            verdict: ApkVerdict,
+            reasons: List<String>,
+            lookalikeOf: String? = null,
+            hotline: String? = null,
+        ): ApkInspectionResult = ApkInspectionResult(
+            packageName = packageName,
+            appLabel = appLabel,
+            installerPackage = installerPackage,
+            signingCertSha256 = primarySigner,
+            dangerousPermissions = dangerousPermissions,
+            verdict = verdict,
+            lookalikeOf = lookalikeOf,
+            officialHotline = hotline,
+            reasonsVi = reasons,
+        )
+
+        val reasons = mutableListOf<String>()
+        val match = matchOfficial(packageName, signerSha256.toSet(), directory)
+        when (match) {
+            is OfficialMatch.Official -> return result(
                 verdict = ApkVerdict.OFFICIAL_LICENSED,
-                officialHotline = exactOfficial.hotline,
-                reasonsVi = listOf("Ứng dụng khớp gói chính thức của ${exactOfficial.shortName}."),
+                reasons = listOf(
+                    "Tên gói và chữ ký số khớp bản chính thức của ${match.entity.shortName}.",
+                ),
+                hotline = match.entity.hotline,
             )
+            is OfficialMatch.SignatureMismatch -> return result(
+                verdict = ApkVerdict.LOOKALIKE_SPOOF,
+                reasons = listOf(
+                    "Ứng dụng mang tên gói của ${match.entity.shortName} nhưng chữ ký số KHÔNG khớp " +
+                        "bản chính thức — có thể là bản giả mạo đã đóng gói lại.",
+                    "Không đăng nhập, không nhập mật khẩu hay mã OTP vào ứng dụng này.",
+                ),
+                lookalikeOf = match.entity.shortName,
+                hotline = match.entity.hotline,
+            )
+            is OfficialMatch.Unverified -> reasons.add(
+                "Chưa có chữ ký chính thức để đối chiếu; chưa thể xác nhận đây là ứng dụng thật của " +
+                    "${match.entity.shortName}.",
+            )
+            OfficialMatch.NotListed -> Unit
         }
 
         val normalizedLabel = appLabel.lowercase()
-        val spoofTarget = OFFICIAL_PACKAGES.firstOrNull { entity ->
-            entity.brandTokens.any { token -> normalizedLabel.contains(token) }
+        // Gói Unverified mang đúng tên gói chính chủ: nhãn trùng thương hiệu của chính nó là bình thường,
+        // không gọi là "nhái" (tránh báo động oan app ngân hàng thật khi danh bạ chưa có chữ ký).
+        // Nó vẫn đi qua heuristic nguồn cài + tổ hợp quyền bên dưới.
+        val spoofTarget = if (match is OfficialMatch.Unverified) {
+            null
+        } else {
+            directory.entities.firstOrNull { entity ->
+                entity.brandTokens.any { token -> normalizedLabel.contains(token) }
+            }
         }
         val isSideloaded = installerPackage == null || installerPackage !in OFFICIAL_STORES
         val looksLikeLoan = LOAN_KEYWORDS.any { normalizedLabel.contains(it) || packageName.lowercase().contains(it) }
@@ -137,7 +171,6 @@ object ApkGuardEvaluator {
                 "android.permission.READ_EXTERNAL_STORAGE" in dangerousPermissions ||
                 "android.permission.READ_CALL_LOG" in dangerousPermissions)
 
-        val reasons = mutableListOf<String>()
         if (isSideloaded) {
             reasons.add("Ứng dụng cài đặt ngoài CH Play (qua tệp APK từ Zalo/Trình duyệt).")
         }
@@ -147,58 +180,43 @@ object ApkGuardEvaluator {
 
         if (spoofTarget != null) {
             reasons.add(0, "Tên ứng dụng nhái thương hiệu ${spoofTarget.shortName} nhưng không phải gói chính chủ.")
-            return ApkInspectionResult(
-                packageName = packageName,
-                appLabel = appLabel,
-                installerPackage = installerPackage,
-                signingCertSha256 = signingCertSha256,
-                dangerousPermissions = dangerousPermissions,
+            return result(
                 verdict = ApkVerdict.LOOKALIKE_SPOOF,
+                reasons = reasons,
                 lookalikeOf = spoofTarget.shortName,
-                officialHotline = spoofTarget.hotline,
-                reasonsVi = reasons,
+                hotline = spoofTarget.hotline,
             )
         }
 
         if ((isSideloaded && (hasContactTrap || looksLikeLoan)) || (looksLikeLoan && hasContactTrap)) {
-            return ApkInspectionResult(
-                packageName = packageName,
-                appLabel = appLabel,
-                installerPackage = installerPackage,
-                signingCertSha256 = signingCertSha256,
-                dangerousPermissions = dangerousPermissions,
-                verdict = ApkVerdict.UNLICENSED_HIGH_RISK,
-                reasonsVi = reasons,
-            )
+            return result(verdict = ApkVerdict.UNLICENSED_HIGH_RISK, reasons = reasons)
         }
 
-        return ApkInspectionResult(
-            packageName = packageName,
-            appLabel = appLabel,
-            installerPackage = installerPackage,
-            signingCertSha256 = signingCertSha256,
-            dangerousPermissions = dangerousPermissions,
+        return result(
             verdict = ApkVerdict.UNKNOWN_LOW_RISK,
-            reasonsVi = reasons.ifEmpty { listOf("Chưa ghi nhận tổ hợp quyền nguy hiểm.") },
+            reasons = reasons.ifEmpty { listOf("Chưa ghi nhận tổ hợp quyền nguy hiểm.") },
         )
     }
 
+    /**
+     * Đọc mọi chữ ký SHA-256 của gói (phần tử đầu = signer hiện tại).
+     * - API 28+ (`GET_SIGNING_CERTIFICATES`): nhiều signer → mọi `apkContentsSigners`;
+     *   một signer → signer hiện tại + `signingCertificateHistory` (lịch sử rotation, APK Signature v3).
+     * - Dưới API 28 (`GET_SIGNATURES`): mọi phần tử `signatures`.
+     */
     @Suppress("DEPRECATION")
-    private fun extractSigningCertSha256(info: PackageInfo): String {
-        val rawCert = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val signingInfo = info.signingInfo
-            val sigs = if (signingInfo?.hasMultipleSigners() == true) {
-                signingInfo.apkContentsSigners
+    private fun extractSignerSha256(info: PackageInfo): List<String> {
+        val certs: List<Signature> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = info.signingInfo ?: return emptyList()
+            val current: List<Signature> = signingInfo.apkContentsSigners?.toList().orEmpty()
+            if (signingInfo.hasMultipleSigners()) {
+                current
             } else {
-                signingInfo?.signingCertificateHistory
+                current + signingInfo.signingCertificateHistory?.toList().orEmpty()
             }
-            sigs?.firstOrNull()?.toByteArray()
         } else {
-            info.signatures?.firstOrNull()?.toByteArray()
-        } ?: return "0".repeat(64)
-
-        return MessageDigest.getInstance("SHA-256")
-            .digest(rawCert)
-            .joinToString("") { "%02x".format(it) }
+            info.signatures?.toList().orEmpty()
+        }
+        return certs.map { sha256Hex(it.toByteArray()) }.distinct()
     }
 }
