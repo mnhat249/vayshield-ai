@@ -50,6 +50,7 @@ H01 (Haiku đọc log) và V01 (Opus review trình duyệt) là bước kiểm c
 ## Việc tiếp theo
 - ~~Commit~~ xong (2026-12-02).
 - ~~Build lại sau R1~~ xong: /verify next build ✓.
-- 6 file chết: đã xoá ở branch `claude/happy-panini-6f5413` (commit b3081c5, session riêng) — chờ merge.
+- ~~6 file chết~~: đã xoá (b3081c5) và merge vào branch này (2026-12-02).
 - Mobile (<640px) chưa có lối vào menu "Dành cho tổ chức" (giống bản cũ).
 | 2026-12-02 | S1 | Opus + /verify (test-runner) | /verify trên working tree: tsc ✓, lint ✓, vitest 23✓, next build ✓ (12/12 trang), không mất handler/API/store/route | Commit trên claude/ui-design-improvement-892cdc → task chuyển merged |
+| 2026-12-02 | S1 | Opus + /verify | Merge claude/happy-panini-6f5413 (b3081c5: xoá 6 component chết + 3 test chỉ phủ chúng) | tsc ✓, lint ✓, vitest 20✓ (23 − 3 test đã xoá), next build ✓, không còn import tới file đã xoá |
