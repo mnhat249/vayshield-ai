@@ -3,11 +3,11 @@
 Plan: [`../phase2-sessions.md`](../phase2-sessions.md) · Cập nhật %: `node .claude/scripts/progress.js phase2-sessions --write`
 
 <!-- progress:start -->
-**Tổng tiến độ: 8.0%** `[██░░░░░░░░░░░░░░░░░░]` — merged 1/11 task · cập nhật 2026-12-03
+**Tổng tiến độ: 8.9%** `[██░░░░░░░░░░░░░░░░░░]` — merged 1/11 task · cập nhật 2026-12-03
 
 | Wave | Tiến độ | | Mốc | Tiến độ |
 |---|---|---|---|---|
-| W1 | 44% | | S1 | 36% |
+| W1 | 49% | | S1 | 40% |
 | W2 | 0% | | S2 | 0% |
 | W3 | 0% | | S3 | 0% |
 | W4 | 0% | | S4 | 0% |
@@ -25,7 +25,7 @@ Cột **Mốc** = session (S1..S6). Dòng T20/T30/T40/T50/T60 là khung session,
 | T01 | WP2-07 | Android CI xanh (lint QueryAllPackages) | 1 | S1 | – | 4 | merged | main e9783f1 | Android CI main xanh (e9783f1) | người làm trực tiếp trên main | 2026-12-03 | tools:ignore + lý do; Play cần Permissions Declaration |
 | T02 | WP2-04 | Web Push thật cho /guardian | 1 | S1 | – | 4 | implemented | task/phase2-sessions/T02 | – | – | 2026-12-03 | sw.js chưa được register |
 | T03 | WP1-11 | Benchmark trung thực (nợ review T17) | 1 | S1 | – | 4 | running | task/phase2-sessions/T03 | – | – | 2026-12-03 | Không gọi Gemini thật |
-| T04 | WP1-12 | Nợ review T20/T21 + CI lint infra | 1 | S1 | – | 3 | running | task/phase2-sessions/T04 | – | – | 2026-12-03 | |
+| T04 | WP1-12 | Nợ review T20/T21 + CI lint infra | 1 | S1 | – | 3 | implemented | task/phase2-sessions/T04 | – | – | 2026-12-03 | |
 | T05 | WP2-10 | Smoke full-stack tìm lỗi runtime → BUGS.md | 1 | S1 | – | 3 | running | task/phase2-sessions/T05 | – | – | 2026-12-03 | Chỉ tìm, không sửa |
 | T06 | – | Sửa lỗi từ BUGS.md (tách a/b/c) | 2 | S1 | T02,T05 | 4 | pending | task/phase2-sessions/T06 | – | – | 2026-12-03 | |
 | T20 | WP1-08,WP2-04,WP2-09 | S2 — Giải cứu 2 chiều end-to-end (khung) | 3 | S2 | S1 | 14 | pending | – | – | – | 2026-12-03 | /plan-feature đầu S2 |
@@ -41,3 +41,4 @@ Cột **Mốc** = session (S1..S6). Dòng T20/T30/T40/T50/T60 là khung session,
 | 2026-12-03 | Pull lại: e9783f1 đã sửa T01 trên main, Android CI xanh → T01 merged. Plan S1 approved; bắt đầu /write-task-prompts T02–T05 |
 | 2026-12-03 | Viết prompts T02–T05 (/write-task-prompts). Dispatch wave 1: T02 (sonnet), T03 (opus), T04 (sonnet), T05 (opus) song song, mỗi task 1 worktree |
 | 2026-12-03 | T02 implemented @ b9926e5: 5 file trong owns, vitest 77✓ (+28), tsc/lint/build PASS (agent tự báo, chờ /verify). Cần quyết định: NEXT_PUBLIC_VAPID_PUBLIC_KEY vào .env.example; endpoint VAPID key (contract). manifest.json đã có display: standalone |
+| 2026-12-03 | T04 implemented @ 0d7f67b (7 commit, 8 file trong owns): M1 CÒN LỖI→sửa (12/18 biến thể lọt guard dev-only; nay NFKC+casefold+giải mã đệ quy, preflight đồng bộ); M2/M5/M6 ĐÃ ỔN (có test chứng minh); M3/M4 bổ sung test EC-OPS16, EC-DB21 (pg, cần CI). Backend 3260✓ (agent báo) |
