@@ -26,7 +26,11 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
-import { CampaignClustersTable } from "@/components/v0-blocks/campaign-clusters-table";
+import {
+  CampaignClustersTable,
+  SIMULATED_DATA_LABEL,
+  stripSimulatedLabel,
+} from "@/components/v0-blocks/campaign-clusters-table";
 import { MuleNetworkFlow } from "@/components/v0-blocks/mule-network-flow";
 import { SimoCopilotSheet } from "@/components/v0-blocks/simo-copilot-sheet";
 import { useOpsLiveFeed } from "@/hooks/useOpsLiveFeed";
@@ -69,7 +73,7 @@ function buildOfflineSimulatedDossier(
         {
           channel: "VIETQR_CRYPTO_DECODED",
           reported_at: new Date().toISOString(),
-          masked_snippet_vi: `[Dữ liệu Mô phỏng Thực tiễn] ${cluster.campaign_label}`,
+          masked_snippet_vi: `${SIMULATED_DATA_LABEL} ${stripSimulatedLabel(cluster.campaign_label)}`,
         },
       ],
       advisory_draft_vi:
@@ -97,6 +101,8 @@ export function OpsStudio() {
   const [quickCode, setQuickCode] = useState("");
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [simulationMode, setSimulationMode] = useState(false);
+  const [simulationReason, setSimulationReason] = useState<string | null>(null);
+  const [clustersSimulated, setClustersSimulated] = useState(false);
 
   const [clusters, setClusters] = useState<MuleCluster[]>([]);
   const [isLoadingClusters, setIsLoadingClusters] = useState(false);
@@ -137,9 +143,11 @@ export function OpsStudio() {
     try {
       const page = await fetchOpsMuleClusters(token, { limit: 25 });
       const items = page.items.length > 0 ? [...page.items] : simulatedCopy;
+      setClustersSimulated(page.items.length === 0);
       setClusters(items);
       setSelectedClusterId((prev) => prev ?? items[0]?.cluster_id ?? null);
     } catch {
+      setClustersSimulated(true);
       setClusters(simulatedCopy);
       setSelectedClusterId((prev) => prev ?? simulatedCopy[0]?.cluster_id ?? null);
       toast.info("Đang hiển thị dữ liệu mô phỏng Pre-SIMO cục bộ.");
@@ -161,18 +169,18 @@ export function OpsStudio() {
     },
   });
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!quickCode.trim()) {
-      setSimulationMode(true);
-      toast.success("Đã mở Fraud Ops Studio ở chế độ Mô phỏng Thực tiễn!");
-      return;
-    }
+  /**
+   * Mở phiên Ops: luôn gọi backend thật (judge_quick_login). Mã lấy từ ô nhập, hoặc từ
+   * NEXT_PUBLIC_JUDGE_OPS_CODE nếu môi trường demo có cấu hình. Backend từ chối/lỗi mạng
+   * thì mới rơi về chế độ mô phỏng và nói rõ điều đó (EC-OPS16).
+   */
+  const startSession = async (typedCode: string) => {
+    const code = typedCode.trim() || process.env.NEXT_PUBLIC_JUDGE_OPS_CODE?.trim() || "";
     setIsLoggingIn(true);
     try {
       const res = await loginOpsToken({
         grant_type: "judge_quick_login",
-        judge_access_code: quickCode.trim(),
+        judge_access_code: code || undefined,
       });
       setSession({
         accessToken: res.access_token,
@@ -182,12 +190,27 @@ export function OpsStudio() {
         isJudge: true,
       });
       setSimulationMode(false);
+      setSimulationReason(null);
       toast.success("Đăng nhập Fraud Ops Studio thành công!");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Mã truy cập chưa hợp lệ.");
+      if (typedCode.trim()) {
+        // Người dùng đã nhập mã: báo lỗi thật, không âm thầm chuyển sang mô phỏng.
+        toast.error(err instanceof Error ? err.message : "Mã truy cập chưa hợp lệ.");
+        return;
+      }
+      setSimulationMode(true);
+      setSimulationReason(
+        "Chưa kết nối được máy chủ vận hành hoặc chưa có mã giám khảo, nên đang hiển thị dữ liệu mô phỏng. Nhập mã tác nghiệp để xem dữ liệu thật."
+      );
+      toast.info("Đã mở Fraud Ops Studio ở chế độ mô phỏng.");
     } finally {
       setIsLoggingIn(false);
     }
+  };
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await startSession(quickCode);
   };
 
   const handleInspectNode = async (nodeId: string, unseal = false) => {
@@ -240,6 +263,11 @@ export function OpsStudio() {
       })),
     [clusters]
   );
+
+  const showSimulationNotice = simulationMode || clustersSimulated;
+  const simulationNotice =
+    simulationReason ??
+    "Máy chủ chưa trả được danh sách cụm thật nên đang hiển thị dữ liệu mô phỏng. Bấm Làm mới dữ liệu để thử lại.";
 
   const feedLabel = simulationMode
     ? "Mô phỏng cục bộ"
@@ -312,6 +340,10 @@ export function OpsStudio() {
                 onClick={() => {
                   logout();
                   setSimulationMode(false);
+                  setSimulationReason(null);
+                  setClustersSimulated(false);
+                  setClusters([]);
+                  setSelectedClusterId(null);
                 }}
                 className="text-muted-foreground"
               >
@@ -340,13 +372,11 @@ export function OpsStudio() {
             <Button
               type="button"
               size="lg"
-              onClick={() => {
-                setSimulationMode(true);
-                toast.success("Đã mở Fraud Ops Studio ở chế độ Dữ liệu Mô phỏng!");
-              }}
-              className="w-full"
+              onClick={() => void startSession("")}
+              disabled={isLoggingIn}
+              className="h-auto min-h-12 w-full whitespace-normal py-2 text-center"
             >
-              <Eye size={20} />
+              <Eye size={20} aria-hidden="true" />
               Mở ngay 1 chạm (Chế độ Trình diễn / Giám khảo)
             </Button>
 
@@ -391,6 +421,15 @@ export function OpsStudio() {
         </main>
       ) : (
         <main className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6">
+          {showSimulationNotice && (
+            <p
+              role="status"
+              data-testid="ops-simulation-notice"
+              className="rounded-lg border border-caution/40 bg-card p-3 text-sm text-foreground"
+            >
+              {simulationNotice}
+            </p>
+          )}
           <div className="grid grid-cols-2 divide-x divide-border rounded-lg border bg-card max-md:[&>*:nth-child(3)]:border-l-0 md:grid-cols-4">
             <div className="space-y-1 p-4">
               <p className="text-xs text-muted-foreground">Cụm chiến dịch theo dõi</p>
