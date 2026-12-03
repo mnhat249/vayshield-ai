@@ -7,7 +7,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <!-- Trạm 1 APK Guard quét MỌI app đã cài để bắt app nhái ngân hàng/app vay (File 5 §manifest).
+         <queries> không liệt kê trước được app lạ. Phát hành lên Play cần khai báo nhóm
+         "antivirus/security" trong Permissions Declaration. -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
     <!-- Quyền đặc biệt "Truy cập dữ liệu sử dụng": người dùng tự cấp trong Cài đặt
          (Settings.ACTION_USAGE_ACCESS_SETTINGS) cho Khiên đếm lần quay lại app ngân hàng. -->
     <uses-permission
