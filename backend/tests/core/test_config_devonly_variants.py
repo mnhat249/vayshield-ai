@@ -36,6 +36,9 @@ VARIANTS = [
     "my-LocalDev-key-0123456789",
     "SampleKey-abc",
     "placeholder-0123456789abcdef",
+    base64.b64encode(bytes([7]) * 32).decode(),  # khoá lặp 1 byte (đã giải mã)
+    base64.b64encode(bytes([0xFF]) * 32).decode(),
+    (bytes([7]) * 32).hex(),
 ]
 
 NATURAL_WORDS = [  # từ tự nhiên KHÔNG phải marker: không được chặn (backend phải khởi động)
@@ -144,3 +147,27 @@ def test_ec_ops_other_validation_errors_keep_field_name() -> None:
 )
 def test_ec_ops_cyrillic_greek_lookalikes_detected(value: str) -> None:
     assert _looks_dev_only(SecretStr(value))
+
+
+def test_ec_ops_get_settings_error_hides_all_input(monkeypatch: pytest.MonkeyPatch) -> None:
+    """EC-OPS: lỗi cấu hình thoát ra không mang input (errors()/json()/traceback)."""
+    import traceback
+
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+    pw = "SuperSecretPw" + secrets.token_hex(6)
+    monkeypatch.setenv("APP_ENV", "staging")
+    monkeypatch.setenv("DATABASE_URL", f"postgresql+asyncpg://u:{pw}@h:5432/db")
+    monkeypatch.setenv("JWT_OPS_SECRET", "dev-only-" + secrets.token_urlsafe(16))
+    try:
+        with pytest.raises(RuntimeError) as exc:
+            get_settings()
+    finally:
+        get_settings.cache_clear()
+    err = exc.value
+    assert not hasattr(err, "errors") and not hasattr(err, "json")
+    rendered = "".join(traceback.format_exception(err))
+    assert pw not in rendered and pw not in repr(err)
+    assert "JWT_OPS_SECRET" in str(err)
+    assert err.__cause__ is None and err.__suppress_context__

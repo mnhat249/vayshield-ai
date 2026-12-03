@@ -64,7 +64,7 @@ def _b64_32(value: str) -> bool:
             raw = base64.b64decode(padded.encode("ascii"), validate=True)
     except (binascii.Error, ValueError):
         return False
-    return len(raw) == 32 and not raw.upper().startswith(b"DEV-ONLY")
+    return len(raw) == 32
 
 
 def check(env: dict[str, str]) -> list[str]:

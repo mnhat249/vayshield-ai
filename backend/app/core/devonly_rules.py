@@ -60,7 +60,7 @@ GUARDED_ENV_NAMES: Final = (
     "EMAIL_API_KEY",
 )
 
-_MAX_DECODE_DEPTH: Final = 4
+_MAX_DECODE_DEPTH: Final = 4  # raw + tối đa 3 lớp base64/hex lồng nhau
 
 # Cyrillic/Greek trông giống Latin xuất hiện trong marker.
 CONFUSABLES: Final = str.maketrans(
@@ -134,11 +134,9 @@ def _decoded_variants(data: bytes) -> list[bytes]:
     return out
 
 
-def _is_repeated(data: bytes, *, decoded: bool) -> bool:
-    """>=16 ký tự lặp 1 ký tự; dạng đã giải mã chỉ coi toàn-0 là mẫu."""
-    if len(data) < 16 or len(set(data)) != 1:
-        return False
-    return not decoded or data[0] == 0
+def _is_repeated(data: bytes) -> bool:
+    """>=16 ký tự/byte mà chỉ có 1 giá trị duy nhất (kể cả dạng đã giải mã)."""
+    return len(data) >= 16 and len(set(data)) == 1
 
 
 def _has_marker(text: str) -> bool:
@@ -150,10 +148,10 @@ def looks_dev_only(value: str) -> bool:
     hoặc là chuỗi >=16 ký tự/byte chỉ lặp 1 ký tự (vd toàn ``0``, toàn ``a``)."""
     raw = unicodedata.normalize("NFKC", value).strip()
     frontier: list[bytes] = [raw.encode("utf-8", "ignore")]
-    for depth in range(_MAX_DECODE_DEPTH):
+    for _ in range(_MAX_DECODE_DEPTH):
         nxt: list[bytes] = []
         for item in frontier:
-            if _is_repeated(item, decoded=depth > 0):
+            if _is_repeated(item):
                 return True
             if _has_marker(item.decode("utf-8", "ignore")):
                 return True

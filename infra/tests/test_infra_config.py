@@ -447,7 +447,7 @@ def test_ec_ops_preflight_and_backend_dev_only_guard_equivalent() -> None:
     mod = importlib.util.module_from_spec(spec)
     sys.modules["preflight_mod"] = mod
     spec.loader.exec_module(mod)
-    assert tuple(mod.DEV_ONLY_MARKERS) == tuple(cfg._DEV_ONLY_MARKERS)
+    assert mod._RULES.__file__ == cfg.looks_dev_only.__code__.co_filename  # cùng 1 file luật
     samples = [
         "xxd e v-onlyxx-0123456789abcdef",
         "ｄｅｖ－ｏｎｌｙ-0123456789abcdef",
@@ -457,6 +457,10 @@ def test_ec_ops_preflight_and_backend_dev_only_guard_equivalent() -> None:
         "00" * 32,
         base64.b64encode(b"\x00" * 32).decode(),
         "CHANGE_ME_please_0123456789",
+        "replacement-code-for-judges-2026",
+        "LocalDeviceToken-abc",
+        base64.b64encode(bytes([7]) * 32).decode(),
+        base64.b64encode(bytes([0xFF]) * 32).decode(),
     ] + [secrets.token_urlsafe(32) for _ in range(50)]
     for s in samples:
         assert mod.looks_dev_only(s) == cfg._looks_dev_only(SecretStr(s)), "lệch luật"

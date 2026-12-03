@@ -11,7 +11,7 @@ from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated, Any
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.core.devonly_rules import DEV_ONLY_MARKERS, GUARDED_ENV_NAMES, looks_dev_only
@@ -214,4 +214,13 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Settings singleton (đọc env một lần). Test có thể gọi ``get_settings.cache_clear()``."""
-    return Settings()
+    try:
+        return Settings()
+    except ValidationError as exc:
+        # errors()/json() của ValidationError chứa toàn bộ input (kể cả bí mật) → chỉ giữ tên field
+        # + loại lỗi (+ thông điệp của guard nội bộ, vốn chỉ nêu tên biến).
+        parts = []
+        for err in exc.errors(include_input=False, include_url=False, include_context=False):
+            loc = ".".join(str(x) for x in err["loc"])
+            parts.append(f"{loc}: {err['msg']}" if not loc else f"{loc}: {err['type']}")
+        raise RuntimeError("Cấu hình không hợp lệ — " + "; ".join(parts)) from None
