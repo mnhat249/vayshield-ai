@@ -150,6 +150,34 @@
           "minimum": 0,
           "title": "Confidence",
           "type": "number"
+        },
+        "total_repayment_vnd": {
+          "anyOf": [
+            {
+              "description": "Số tiền VND (đồng, int)",
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Total Repayment Vnd"
+        },
+        "tenure_days": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tenure Days"
         }
       },
       "required": [

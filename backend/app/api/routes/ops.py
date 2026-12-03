@@ -130,7 +130,7 @@ async def _count_failure(redis: Redis, key: str) -> None:
     "/mule-clusters",
     operation_id="opsMuleClusters",
     response_model=MuleClusterPage,
-    responses=error_responses(401, 403),
+    responses=error_responses(401, 403, 503),  # 503: DB chưa cấu hình (B12)
     summary="Danh sách cụm tài khoản mồi (RBAC FRAUD_ANALYST)",
 )
 async def mule_clusters(
@@ -147,7 +147,7 @@ async def mule_clusters(
     "/simo-dossier",
     operation_id="opsSimoDossier",
     response_model=SimoDossier,
-    responses=error_responses(401, 403, 404),
+    responses=error_responses(401, 403, 404, 503),  # 503: DB chưa cấu hình (B12)
     summary="Hồ sơ SIMO cho 1 tài khoản mồi (unseal được ghi chuỗi băm kiểm toán)",
 )
 async def simo_dossier(
