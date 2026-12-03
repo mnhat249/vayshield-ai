@@ -84,6 +84,9 @@ SSE_FIELDS: Final = sse.AuditFieldsExtracted(
     upfront_fee_amount_vnd=2_000_000,
     upfront_reason="Phí mở băng sai số tài khoản",
     confidence=0.97,
+    # Lừa phí trước: không có lịch trả → không có tổng phải trả / số ngày (không bịa).
+    total_repayment_vnd=None,
+    tenure_days=None,
 )
 SSE_VERDICT: Final = sse.AuditVerdictComputed(
     verdict_code=VerdictCode.V_RED_BRAND_SPOOF,

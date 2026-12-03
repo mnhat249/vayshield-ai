@@ -39,6 +39,10 @@ class AuditFieldsExtracted(BaseModel):
     upfront_fee_amount_vnd: Vnd | None = None
     upfront_reason: str | None = None
     confidence: float = Field(ge=0, le=1)
+    # B3/T07: tổng mọi kỳ trả + số ngày của toàn khoản vay (trả góp = Σ period_count ×
+    # period_interval_days). null khi không biết — KHÔNG bịa; cùng nguồn với hạt nhân APR.
+    total_repayment_vnd: Vnd | None = None
+    tenure_days: int | None = Field(default=None, ge=1)
 
 
 class AuditVerdictComputed(BaseModel):
