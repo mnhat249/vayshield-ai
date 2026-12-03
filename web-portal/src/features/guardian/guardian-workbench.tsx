@@ -24,12 +24,102 @@ import {
 } from "@/lib/api-client";
 import { ONTOLOGY_AXIS_PLAIN_VI } from "@/lib/microcopy";
 import { cleanPairingCode, isValidPairingCode } from "@/lib/pairing-code";
+import {
+  getBrowserPushEnv,
+  getPermissionState,
+  getPushSupport,
+  registerServiceWorker,
+  subscribeForPush,
+} from "@/lib/push";
 import type {
   AlertDigestPayload,
   EmergencyAlertPayload,
   RescueCardType,
 } from "@/lib/sse-types";
 import { useVayShieldStore } from "@/stores/useVayShieldStore";
+
+type PushUiState =
+  | "checking"
+  | "ready"
+  | "enabled"
+  | "denied"
+  | "unsupported"
+  | "ios-needs-install"
+  | "no-vapid-key";
+
+function PushStatusNotice({
+  state,
+  onEnable,
+  busy,
+}: {
+  state: PushUiState;
+  onEnable?: () => void;
+  busy?: boolean;
+}) {
+  if (state === "checking") return null;
+  if (state === "enabled") {
+    return (
+      <Alert variant="safe">
+        <CheckCircle size={16} weight="fill" aria-hidden="true" />
+        <AlertDescription>
+          Đã bật thông báo khẩn trên trình duyệt này. Bạn vẫn nhận được cảnh báo khi đóng tab.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "ios-needs-install") {
+    return (
+      <Alert variant="caution">
+        <AlertTitle>Cài ứng dụng để nhận thông báo trên iPhone</AlertTitle>
+        <AlertDescription>
+          Bấm nút Chia sẻ của Safari, chọn &ldquo;Thêm vào MH chính&rdquo;, rồi mở VayShield từ
+          màn hình chính để bật thông báo khẩn.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "denied") {
+    return (
+      <Alert variant="caution">
+        <AlertDescription>
+          Thông báo đang bị chặn. Để nhận cảnh báo khi đóng tab, hãy mở lại quyền thông báo trong
+          cài đặt của trình duyệt cho trang này.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "unsupported") {
+    return (
+      <Alert variant="caution">
+        <AlertDescription>
+          Trình duyệt này chưa hỗ trợ thông báo đẩy. Hãy giữ tab mở, hoặc để lại số điện thoại dự
+          phòng.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "no-vapid-key") {
+    return (
+      <Alert variant="caution">
+        <AlertDescription>
+          Chưa bật thông báo trên trình duyệt này. Bạn vẫn kết nối được và nhận cảnh báo khi tab
+          đang mở.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  return onEnable ? (
+    <div className="space-y-2">
+      <p className="text-sm text-muted-foreground">
+        Bật thông báo khẩn để nhận cảnh báo kể cả khi đã đóng tab.
+      </p>
+      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={onEnable}>
+        <BellRinging size={16} aria-hidden="true" />
+        Bật thông báo khẩn
+      </Button>
+    </div>
+  ) : null;
+}
 
 interface GuardianWorkbenchProps {
   initialCode?: string;
@@ -53,7 +143,47 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
   const [isSendingRescue, setIsSendingRescue] = useState(false);
   const [rescueDeliveredAt, setRescueDeliveredAt] = useState<string | null>(null);
 
+  const [pushState, setPushState] = useState<PushUiState>("checking");
+  const [isEnablingPush, setIsEnablingPush] = useState(false);
+
   const { speak } = useVietnameseVoice();
+
+  // Đăng ký service worker khi vào /guardian (không xin quyền ở bước này).
+  useEffect(() => {
+    const env = getBrowserPushEnv();
+    if (!env) return;
+    const support = getPushSupport(env);
+    if (support !== "supported") {
+      setPushState(support);
+      return;
+    }
+    void registerServiceWorker(env);
+    const perm = getPermissionState(env);
+    setPushState(perm === "denied" ? "denied" : "ready");
+  }, []);
+
+  const attemptPush = async () => {
+    const env = getBrowserPushEnv();
+    if (!env) return null;
+    const support = getPushSupport(env);
+    if (support !== "supported") {
+      setPushState(support);
+      return null;
+    }
+    const sub = await subscribeForPush(env);
+    if (sub) setPushState("enabled");
+    else setPushState(getPermissionState(env) === "denied" ? "denied" : "ready");
+    return sub;
+  };
+
+  const handleEnablePush = async () => {
+    setIsEnablingPush(true);
+    try {
+      await attemptPush();
+    } finally {
+      setIsEnablingPush(false);
+    }
+  };
 
   useEffect(() => {
     if (initialCode && !pairingCode) {
@@ -94,10 +224,12 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
     setPairError(null);
     try {
       const contactValue = fallbackContact.trim();
+      // Từ chối quyền hoặc lỗi push KHÔNG chặn ghép đôi.
+      const webpushSubscription = await attemptPush().catch(() => null);
       const res = await confirmFamilyPairing({
         pairing_code: cleaned,
         consent_accepted: true,
-        webpush_subscription: null,
+        webpush_subscription: webpushSubscription,
         fallback_contact: contactValue
           ? {
               channel: contactValue.includes("@") ? "EMAIL" : "SMS",
@@ -194,6 +326,14 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
             hiệu lừa đảo. Bạn không thấy số tiền vay hay lịch sử giao dịch của người thân.
           </p>
 
+          <PushStatusNotice state={pushState === "ready" ? "checking" : pushState} />
+          {pushState === "ready" && (
+            <p className="text-sm text-muted-foreground">
+              Khi bấm &ldquo;Kết nối bảo hộ&rdquo;, trình duyệt sẽ hỏi quyền gửi thông báo khẩn.
+              Bạn có thể từ chối mà vẫn kết nối được.
+            </p>
+          )}
+
           <Button
             type="submit"
             size="lg"
@@ -252,6 +392,8 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
           </Button>
         </div>
       </header>
+
+      <PushStatusNotice state={pushState} onEnable={handleEnablePush} busy={isEnablingPush} />
 
       {activeAlert ? (
         <section className="space-y-4">
