@@ -11,107 +11,31 @@ from __future__ import annotations
 
 import base64
 import binascii
+import importlib.util
 import re
 import sys
-import unicodedata
 from pathlib import Path
-
-# Giữ đồng bộ với backend/app/core/config.py::_DEV_ONLY_MARKERS (có test tương đương).
-DEV_ONLY_MARKERS = (
-    "dev-only",
-    "change-me",
-    "changeme",
-    "replace-me",
-    "placeholder",
-    "example.invalid",
-    "dummy-secret",
-    "local-dev",
-    "sample-key",
-    "not-for-prod",
-)
-_MAX_DECODE_DEPTH = 4
+from types import ModuleType
 
 
-_CONFUSABLES = str.maketrans(
-    {
-        "\u0430": "a",
-        "\u0435": "e",
-        "\u043e": "o",
-        "\u0440": "p",
-        "\u0441": "c",
-        "\u0443": "y",
-        "\u0445": "x",
-        "\u0456": "i",
-        "\u0458": "j",
-        "\u0455": "s",
-        "\u0501": "d",
-        "\u04bb": "h",
-        "\u051d": "w",
-        "\u043a": "k",
-        "\u0442": "t",
-        "\u043c": "m",
-        "\u0475": "v",
-        "\u0261": "g",
-        "\u03bd": "v",
-        "\u03bf": "o",
-        "\u03c1": "p",
-        "\u03b5": "e",
-        "\u03b1": "a",
-        "\u03b9": "i",
-        "\u03ba": "k",
-        "\u03c4": "t",
-        "\u03c5": "u",
-        "\u03c7": "x",
-        "\u03b7": "n",
-        "\u03bc": "u",
-    }
-)  # Cyrillic/Greek trông giống Latin (giữ đồng bộ với infra/scripts/preflight.py)
+def _load_rules() -> ModuleType:
+    """Nạp luật dev-only dùng chung của backend (chỉ stdlib) theo đường dẫn."""
+    path = Path(__file__).resolve().parents[2] / "backend" / "app" / "core" / "devonly_rules.py"
+    spec = importlib.util.spec_from_file_location("vayshield_devonly_rules", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("không nạp được backend/app/core/devonly_rules.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def _fold(text: str) -> str:
-    folded = unicodedata.normalize("NFKC", text).casefold().translate(_CONFUSABLES)
-    return "".join(ch for ch in folded if ch.isalnum())
-
-
-_FOLDED_MARKERS = tuple(_fold(m) for m in DEV_ONLY_MARKERS)
-
-
-def _decoded_variants(data: bytes) -> list[bytes]:
-    out: list[bytes] = []
-    text = data.decode("ascii", "ignore").strip()
-    padded = text + "=" * (-len(text) % 4)
-    for kind in ("b64", "urlb64", "hex"):
-        try:
-            if kind == "b64":
-                decoded = base64.b64decode(padded)
-            elif kind == "urlb64":
-                decoded = base64.urlsafe_b64decode(padded)
-            else:
-                decoded = bytes.fromhex(text)
-        except (binascii.Error, ValueError):
-            continue
-        if decoded and decoded != data:
-            out.append(decoded)
-    return out
+_RULES = _load_rules()
+DEV_ONLY_MARKERS: tuple[str, ...] = _RULES.DEV_ONLY_MARKERS
+GUARDED_ENV_NAMES: tuple[str, ...] = _RULES.GUARDED_ENV_NAMES
 
 
 def looks_dev_only(value: str) -> bool:
-    """Marker dev-only/mẫu (kể cả base64/hex lồng, fullwidth) hoặc chuỗi lặp 1 ký tự >=16."""
-    raw = unicodedata.normalize("NFKC", value).strip()
-    frontier: list[bytes] = [raw.encode("utf-8", "ignore")]
-    for depth in range(_MAX_DECODE_DEPTH):
-        nxt: list[bytes] = []
-        for item in frontier:
-            if len(item) >= 16 and len(set(item)) == 1 and (depth == 0 or item[0] == 0):
-                return True
-            folded = _fold(item.decode("utf-8", "ignore"))
-            if any(marker in folded for marker in _FOLDED_MARKERS):
-                return True
-            nxt.extend(_decoded_variants(item))
-        frontier = nxt
-        if not frontier:
-            break
-    return False
+    return bool(_RULES.looks_dev_only(value))
 
 
 B64_32 = ("KMS_MASTER_KEK", "ED25519_POLICY_PRIVATE_KEY")
@@ -174,6 +98,10 @@ def check(env: dict[str, str]) -> list[str]:
     judge = env.get("JUDGE_OPS_QUICK_LOGIN_CODE", "")
     if judge and len(judge) < MIN_JUDGE_CODE:
         errors.append(f"JUDGE_OPS_QUICK_LOGIN_CODE: < {MIN_JUDGE_CODE} ký tự (backend sẽ tắt)")
+    for key in GUARDED_ENV_NAMES:  # đúng danh sách biến mà backend _production_guard kiểm
+        value = env.get(key, "")
+        if value and looks_dev_only(value) and not any(e.startswith(f"{key}:") for e in errors):
+            errors.append(f"{key}: là giá trị mẫu")
     cors = env.get("CORS_ORIGINS", "")
     if (
         not cors
