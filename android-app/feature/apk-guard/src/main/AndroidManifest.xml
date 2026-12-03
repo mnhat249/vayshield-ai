@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Trạm 1: host trong suốt cho ApkWarningBottomSheet, chỉ mở từ thông báo của chính app -->
+        <activity
+            android:name="vn.vayshield.feature.apkguard.ApkWarningActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+
+</manifest>
