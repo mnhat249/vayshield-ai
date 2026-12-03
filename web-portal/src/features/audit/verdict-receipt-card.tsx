@@ -22,7 +22,9 @@ import { NumberTicker } from "@/components/craft/number-ticker";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Card } from "@/components/ui/card";
+import { DebtSpiralChart } from "@/components/craft/debt-spiral-chart";
 import { Separator } from "@/components/ui/separator";
 import type { CompletedAuditResult } from "@/hooks/useSseContractAudit";
 import { DAILY_WAGE_PRESETS, VERDICT_COPY, type TrafficTone } from "@/lib/microcopy";
@@ -108,40 +110,57 @@ export function VerdictReceiptCard({
   const liveWorkdays =
     baseWorkdays > 0 ? Number(((baseWorkdays * 350_000) / Math.max(50_000, dailyWageVnd)).toFixed(1)) : 0;
 
-  // State sửa 3 ô nhanh
+  // State sửa 3 ô nhanh: chỉ điền số THẬT đã có (fields_extracted / quick-calc / voice).
+  // Số chưa biết để trống và bắt người dùng nhập — không bịa mặc định.
   const [showEditForm, setShowEditForm] = useState(copy.shouldAutoExpandEditStrip);
-  const [nominalInput, setNominalInput] = useState<number>(fields?.nominal_principal_vnd ?? 10_000_000);
-  const [netInput, setNetInput] = useState<number>(fields?.net_disbursed_vnd ?? 6_500_000);
-  const [repayInput, setRepayInput] = useState<number>(
-    Math.round((fields?.nominal_principal_vnd ?? 10_000_000) * 1.15)
+  const [nominalInput, setNominalInput] = useState<number | undefined>(
+    fields?.nominal_principal_vnd ?? undefined
   );
-  const [daysInput, setDaysInput] = useState<number>(30);
+  const [netInput, setNetInput] = useState<number | undefined>(
+    fields?.net_disbursed_vnd ?? undefined
+  );
+  const [repayInput, setRepayInput] = useState<number | undefined>(
+    result.terms?.total_repayment_vnd ?? undefined
+  );
+  const [daysInput, setDaysInput] = useState<number | undefined>(
+    result.terms?.tenure_days ?? undefined
+  );
+
+  const canRecalculate =
+    (netInput ?? 0) > 0 && (repayInput ?? 0) > 0 && (daysInput ?? 0) > 0;
 
   const handleRecalcSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (netInput <= 0 || repayInput <= 0 || daysInput <= 0) {
-      toast.error("Vui lòng nhập số tiền và số ngày vay lớn hơn 0.");
+    if (!canRecalculate || !netInput || !repayInput || !daysInput) {
+      toast.error("Vui lòng nhập số tiền thực nhận, tổng phải trả và số ngày vay lớn hơn 0.");
       return;
     }
+    const nominal = Math.max(nominalInput ?? netInput, netInput);
     try {
-      if (auditId && auditId !== "quick-calc" && result.sanitized?.blur_ok !== false) {
+      // Chỉ audit có thật trên server (ảnh/giọng nói) mới có /recalculate;
+      // mẫu 1 chạm và tính nhanh dùng quick-calculate (tránh 404 vô ích).
+      const hasServerAudit =
+        (result.source === "photo" || result.source === "voice") &&
+        Boolean(auditId) &&
+        result.sanitized?.blur_ok !== false;
+      if (hasServerAudit) {
         try {
           await onRecalculate(auditId, {
             net_disbursed_vnd: netInput,
             total_repayment_vnd: repayInput,
             tenure_days: daysInput,
-            nominal_principal_vnd: Math.max(nominalInput, netInput),
-            deducted_fees_vnd: Math.max(0, nominalInput - netInput),
+            nominal_principal_vnd: nominal,
+            deducted_fees_vnd: Math.max(0, nominal - netInput),
             upfront_fee_amount_vnd: fields?.upfront_fee_amount_vnd ?? 0,
           });
           toast.success("Đã tính lại lãi thực tế tức thì!");
           return;
         } catch {
-          // Rơi êm sang quick-calculate 0-LLM (dành cho mẫu thử 1 chạm không gắn device_id)
+          // Rơi êm sang quick-calculate 0-LLM nếu audit không còn dùng được
         }
       }
       await onQuickCalculate({
-        nominal_principal_vnd: Math.max(nominalInput, netInput),
+        nominal_principal_vnd: nominal,
         net_disbursed_vnd: netInput,
         total_repayment_vnd: repayInput,
         tenure_days: daysInput,
@@ -305,6 +324,20 @@ export function VerdictReceiptCard({
 
         <AprComparisonBars realAprPercent={aprPercent} isAdvanceFeeScam={isInfiniteApr} />
 
+        <Accordion>
+          <AccordionItem value="debt-spiral">
+            <AccordionTrigger>Xem biểu đồ xoáy nợ 30-60-90 ngày</AccordionTrigger>
+            <AccordionContent>
+              <DebtSpiralChart
+                principalVnd={fields?.nominal_principal_vnd ?? null}
+                netDisbursedVnd={fields?.net_disbursed_vnd ?? null}
+                totalRepaymentVnd={result.terms?.total_repayment_vnd ?? null}
+                tenureDays={result.terms?.tenure_days ?? null}
+              />
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
+
         <Separator />
 
         <div className="space-y-3">
@@ -329,60 +362,64 @@ export function VerdictReceiptCard({
                 <label className="space-y-1.5 text-sm font-medium text-foreground">
                   <span>Số tiền ghi trên hợp đồng (VND)</span>
                   <NumericFormat
-                    value={nominalInput}
+                    value={nominalInput ?? ""}
                     thousandSeparator="."
                     decimalSeparator=","
-                    onValueChange={(v) => setNominalInput(v.floatValue ?? 0)}
+                    inputMode="numeric"
+                    onValueChange={(v) => setNominalInput(v.floatValue)}
                     className={inputClass}
                   />
                   <span className="block text-xs font-normal text-muted-foreground">
-                    {vndToVietnameseWords(nominalInput)}
+                    {nominalInput ? vndToVietnameseWords(nominalInput) : "Chưa nhập"}
                   </span>
                 </label>
 
                 <label className="space-y-1.5 text-sm font-medium text-foreground">
                   <span>Số tiền bạn thực nhận (VND)</span>
                   <NumericFormat
-                    value={netInput}
+                    value={netInput ?? ""}
                     thousandSeparator="."
                     decimalSeparator=","
-                    onValueChange={(v) => setNetInput(v.floatValue ?? 0)}
+                    inputMode="numeric"
+                    onValueChange={(v) => setNetInput(v.floatValue)}
                     className={inputClass}
                   />
                   <span className="block text-xs font-normal text-muted-foreground">
-                    {vndToVietnameseWords(netInput)}
+                    {netInput ? vndToVietnameseWords(netInput) : "Chưa nhập"}
                   </span>
                 </label>
 
                 <label className="space-y-1.5 text-sm font-medium text-foreground">
                   <span>Tổng số tiền phải trả lại (VND)</span>
                   <NumericFormat
-                    value={repayInput}
+                    value={repayInput ?? ""}
                     thousandSeparator="."
                     decimalSeparator=","
-                    onValueChange={(v) => setRepayInput(v.floatValue ?? 0)}
+                    inputMode="numeric"
+                    onValueChange={(v) => setRepayInput(v.floatValue)}
                     className={inputClass}
                   />
                   <span className="block text-xs font-normal text-muted-foreground">
-                    {vndToVietnameseWords(repayInput)}
+                    {repayInput ? vndToVietnameseWords(repayInput) : "Chưa nhập — số này ghi trong hợp đồng"}
                   </span>
                 </label>
 
                 <label className="space-y-1.5 text-sm font-medium text-foreground">
                   <span>Thời hạn vay (số ngày)</span>
                   <NumericFormat
-                    value={daysInput}
+                    value={daysInput ?? ""}
                     decimalScale={0}
-                    onValueChange={(v) => setDaysInput(v.floatValue ?? 1)}
+                    inputMode="numeric"
+                    onValueChange={(v) => setDaysInput(v.floatValue)}
                     className={inputClass}
                   />
                   <span className="block text-xs font-normal text-muted-foreground">
-                    Tương đương {formatDaysToVietnamese(daysInput)}
+                    {daysInput ? `Tương đương ${formatDaysToVietnamese(daysInput)}` : "Chưa nhập"}
                   </span>
                 </label>
               </div>
 
-              <Button type="submit" size="lg" disabled={isRecalculating} className="w-full sm:w-auto">
+              <Button type="submit" size="lg" disabled={isRecalculating || !canRecalculate} className="w-full sm:w-auto">
                 {isRecalculating ? "Đang tính lại..." : "Tính lại lãi thực tế"}
               </Button>
             </form>
