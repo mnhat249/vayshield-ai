@@ -31,7 +31,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import vn.vayshield.core.hsm.BayesianRiskKernel
 import vn.vayshield.core.hsm.HsmEvent
-import vn.vayshield.core.hsm.HsmTransitionTable
 import vn.vayshield.core.hsm.MultiFiberSupervisor
 
 /**
@@ -57,7 +56,8 @@ class DisbursementShieldForegroundService : Service() {
     @Volatile
     private var lastCallActiveMonotonicMs: Long? = null
 
-    private val bankOpens = SlidingWindowCounter(BANK_OPEN_WINDOW_MS) { SystemClock.elapsedRealtime() }
+    private val resumeDeduper = ResumeEventDeduper()
+    private val bankOpens =SlidingWindowCounter(BANK_OPEN_WINDOW_MS) { SystemClock.elapsedRealtime() }
     private var lastInterceptMonotonicMs: Long = 0L
     private var shieldExpiresMonotonicMs: Long = 0L
     private var enableFlagSecure: Boolean = true
@@ -102,20 +102,32 @@ class DisbursementShieldForegroundService : Service() {
             return START_NOT_STICKY
         }
         enableFlagSecure = intent?.getBooleanExtra(EXTRA_FLAG_SECURE, true) ?: true
-        val source = intent?.getStringExtra(EXTRA_SOURCE) ?: SOURCE_MANUAL
+        // Intent null (hệ thống tự khởi động lại service STICKY) → source null → xử lý như RESTORE.
+        val source = intent?.getStringExtra(EXTRA_SOURCE)
         val nowMs = SystemClock.elapsedRealtime()
         val nowEpochMs = System.currentTimeMillis()
-        val savedExpiry = ShieldController.expiresAtEpochMs(this)
-        val expiresEpochMs = if (source == SOURCE_RESTORE && savedExpiry != null && savedExpiry > nowEpochMs) {
-            savedExpiry
-        } else {
-            (nowEpochMs + HsmTransitionTable.SHIELD_DEFAULT_MS).also { ShieldController.writeExpiry(this, it) }
+        val expiresEpochMs = resolveExpiry(source, ShieldController.expiresAtEpochMs(this), nowEpochMs)
+        if (expiresEpochMs == null) {
+            // Hết hạn/không có hạn: không tạo hạn mới. Vẫn phải startForeground trước khi dừng
+            // để không vi phạm hợp đồng startForegroundService.
+            ShieldController.clearExpiry(this)
+            startShieldForeground()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (source != null && source != ShieldSource.RESTORE) {
+            ShieldController.writeExpiry(this, expiresEpochMs)
         }
         shieldExpiresMonotonicMs = nowMs + (expiresEpochMs - nowEpochMs)
 
-        // Chỉ thông báo giải ngân thật mới nạp bằng chứng DISBURSEMENT; 'Gia hạn' thủ công
-        // và khôi phục sau reboot chỉ giữ/kéo dài hạn.
-        if (source == SOURCE_DISBURSEMENT_NOTIFICATION) {
+        // Lần bật đầu/khôi phục phải có đúng 1 bằng chứng để khiên chặn được; 'Gia hạn' khi bằng
+        // chứng còn hiệu lực thì chỉ kéo dài hạn.
+        val hasActiveEvidence = BayesianRiskKernel.disbursementActive(
+            supervisor.allFibers().flatMap { it.evidence },
+            nowMs,
+        )
+        if (shouldAddDisbursementEvidence(source, hasActiveEvidence)) {
             supervisor.applyEvent(
                 fiberKey = "default",
                 sessionId = sessionId,
@@ -129,6 +141,15 @@ class DisbursementShieldForegroundService : Service() {
             )
         }
 
+        startShieldForeground()
+
+        if (screenInteractive) {
+            startAdaptiveTicker()
+        }
+        return START_STICKY
+    }
+
+    private fun startShieldForeground() {
         val notif = buildOngoingNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
@@ -139,11 +160,6 @@ class DisbursementShieldForegroundService : Service() {
         } else {
             startForeground(NOTIFICATION_ID_SHIELD, notif)
         }
-
-        if (screenInteractive) {
-            startAdaptiveTicker()
-        }
-        return START_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -170,9 +186,9 @@ class DisbursementShieldForegroundService : Service() {
                     sensors.msSinceCallEnd != null ||
                     sensors.mediaProjectionActive
 
-                val fgPackage = detectForegroundPackage(windowMs = 2_500L)
-                if (fgPackage != null && fgPackage in BANKING_WALLET_PACKAGES) {
-                    handleBankingAppForeground(nowMs, sensors)
+                val fg = detectForegroundPackage(windowMs = 2_500L)
+                if (fg != null && fg.first in BANKING_WALLET_PACKAGES) {
+                    handleBankingAppForeground(nowMs, sensors, fg.second)
                 }
 
                 delay(if (highAlertMode) POLL_FAST_MS else POLL_NORMAL_MS)
@@ -217,30 +233,33 @@ class DisbursementShieldForegroundService : Service() {
         }
     }
 
-    private fun detectForegroundPackage(windowMs: Long): String? {
+    /** Trả (package, timeStamp) của sự kiện RESUMED mới nhất trong cửa sổ. */
+    private fun detectForegroundPackage(windowMs: Long): Pair<String, Long>? {
         val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
         val end = System.currentTimeMillis()
         val events = runCatching { usm.queryEvents(end - windowMs, end) }.getOrNull() ?: return null
         val evt = UsageEvents.Event()
-        var latestPkg: String? = null
+        var latest: Pair<String, Long>? = null
         while (events.hasNextEvent()) {
             events.getNextEvent(evt)
             @Suppress("DEPRECATION")
             if (evt.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
                 evt.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
             ) {
-                latestPkg = evt.packageName
+                latest = evt.packageName to evt.timeStamp
             }
         }
-        return latestPkg
+        return latest
     }
 
     private fun handleBankingAppForeground(
         nowMs: Long,
         sensors: BayesianRiskKernel.SensorContext,
+        resumeTimestamp: Long,
     ) {
         if (nowMs - lastInterceptMonotonicMs < INTERCEPT_DEBOUNCE_MS) return
-        bankOpens.record()
+        // Mỗi sự kiện RESUMED chỉ đếm 1 lần dù được thấy ở nhiều vòng quét.
+        if (resumeDeduper.shouldCount(resumeTimestamp)) bankOpens.record()
         val eval = supervisor.evaluateDeviceRisk(nowMs, sensors.copy(bankOpenCount15m = bankOpens.count()))
         if (eval.tier == BayesianRiskKernel.RiskTier.RED_HARD_INTERCEPTION) {
             lastInterceptMonotonicMs = nowMs
@@ -336,9 +355,10 @@ class DisbursementShieldForegroundService : Service() {
         private const val BANK_OPEN_WINDOW_MS = 15L * 60L * 1000L
         private const val ACTION_DISARM = "vn.vayshield.feature.shield.ACTION_DISARM"
         private const val EXTRA_SOURCE = "extra_source"
-        const val SOURCE_MANUAL = "manual"
-        const val SOURCE_RESTORE = "restore"
-        const val SOURCE_DISBURSEMENT_NOTIFICATION = "disbursement_notification"
+        const val SOURCE_MANUAL = ShieldSource.MANUAL
+        const val SOURCE_CONTRACT_AUDIT = ShieldSource.CONTRACT_AUDIT
+        const val SOURCE_RESTORE = ShieldSource.RESTORE
+        const val SOURCE_DISBURSEMENT_NOTIFICATION = ShieldSource.DISBURSEMENT_NOTIFICATION
         private const val CHANNEL_SHIELD = "vayshield_shield_24h"
         private const val CHANNEL_INTERCEPT = "vayshield_intercept_alarm"
         private const val EXTRA_AMOUNT_BUCKET = "extra_amount_bucket"

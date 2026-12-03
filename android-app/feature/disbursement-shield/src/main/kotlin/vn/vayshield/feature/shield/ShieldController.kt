@@ -11,13 +11,20 @@ fun shouldRestore(nowMs: Long, expiresAtMs: Long?): Boolean =
 object ShieldController {
     const val PREFS_SHIELD_STATE = "vayshield_shield_recovery_prefs"
     const val KEY_SHIELD_EXPIRES_EPOCH_MS = "shield_expires_epoch_ms"
-    const val SHIELD_DURATION_MS = 24L * 60L * 60L * 1000L
 
-    fun arm(context: Context, source: String) {
-        val app = context.applicationContext
-        writeExpiry(app, System.currentTimeMillis() + SHIELD_DURATION_MS)
-        DisbursementShieldForegroundService.startShield(app, source = source)
-    }
+    /**
+     * Bật Khiên. [source] là một trong các hằng của [ShieldSource]; `contract_audit` được xử lý như bật thủ công.
+     * Hạn khiên do service ghi sau khi khởi động thành công (không ghi trước).
+     * @return true nếu hệ thống chấp nhận khởi động service; false nếu bị chặn (vd. bật từ nền API 31+).
+     */
+    fun arm(context: Context, source: String, enableFlagSecure: Boolean = true): Boolean =
+        runCatching {
+            DisbursementShieldForegroundService.startShield(
+                context.applicationContext,
+                enableFlagSecure = enableFlagSecure,
+                source = source,
+            )
+        }.isSuccess
 
     fun disarm(context: Context) {
         val app = context.applicationContext
