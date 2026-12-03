@@ -11,11 +11,33 @@ from __future__ import annotations
 
 import base64
 import binascii
+import importlib.util
 import re
 import sys
 from pathlib import Path
+from types import ModuleType
 
-PLACEHOLDER = re.compile(r"change-me|changeme|dev-only|example\.invalid", re.IGNORECASE)
+
+def _load_rules() -> ModuleType:
+    """Nạp luật dev-only dùng chung của backend (chỉ stdlib) theo đường dẫn."""
+    path = Path(__file__).resolve().parents[2] / "backend" / "app" / "core" / "devonly_rules.py"
+    spec = importlib.util.spec_from_file_location("vayshield_devonly_rules", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("không nạp được backend/app/core/devonly_rules.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_RULES = _load_rules()
+DEV_ONLY_MARKERS: tuple[str, ...] = _RULES.DEV_ONLY_MARKERS
+GUARDED_ENV_NAMES: tuple[str, ...] = _RULES.GUARDED_ENV_NAMES
+
+
+def looks_dev_only(value: str) -> bool:
+    return bool(_RULES.looks_dev_only(value))
+
+
 B64_32 = ("KMS_MASTER_KEK", "ED25519_POLICY_PRIVATE_KEY")
 STR_32 = ("PEPPER_B2B_PHONE", "PEPPER_MULE_ACCOUNT", "JWT_OPS_SECRET")
 PASSWORDS = ("DB_ADMIN_PASSWORD", "DB_PASSWORD", "REDIS_PASSWORD")
@@ -42,7 +64,7 @@ def _b64_32(value: str) -> bool:
             raw = base64.b64decode(padded.encode("ascii"), validate=True)
     except (binascii.Error, ValueError):
         return False
-    return len(raw) == 32 and not raw.upper().startswith(b"DEV-ONLY")
+    return len(raw) == 32
 
 
 def check(env: dict[str, str]) -> list[str]:
@@ -52,7 +74,7 @@ def check(env: dict[str, str]) -> list[str]:
         value = env.get(key, "")
         if not value:
             errors.append(f"{key}: thiếu")
-        elif PLACEHOLDER.search(value):
+        elif looks_dev_only(value):
             errors.append(f"{key}: là giá trị mẫu")
         elif not _b64_32(value):
             errors.append(f"{key}: phải là base64 của đúng 32 byte")
@@ -60,7 +82,7 @@ def check(env: dict[str, str]) -> list[str]:
         value = env.get(key, "")
         if not value:
             errors.append(f"{key}: thiếu")
-        elif PLACEHOLDER.search(value):
+        elif looks_dev_only(value):
             errors.append(f"{key}: là giá trị mẫu")
         elif len(value.encode("utf-8")) < 32:
             errors.append(f"{key}: phải >= 32 byte")
@@ -68,7 +90,7 @@ def check(env: dict[str, str]) -> list[str]:
         value = env.get(key, "")
         if not value:
             errors.append(f"{key}: thiếu")
-        elif PLACEHOLDER.search(value):
+        elif looks_dev_only(value):
             errors.append(f"{key}: là giá trị mẫu")
     redis_pw = env.get("REDIS_PASSWORD", "")
     if redis_pw and not re.fullmatch(r"[A-Za-z0-9]+", redis_pw):
@@ -76,6 +98,10 @@ def check(env: dict[str, str]) -> list[str]:
     judge = env.get("JUDGE_OPS_QUICK_LOGIN_CODE", "")
     if judge and len(judge) < MIN_JUDGE_CODE:
         errors.append(f"JUDGE_OPS_QUICK_LOGIN_CODE: < {MIN_JUDGE_CODE} ký tự (backend sẽ tắt)")
+    for key in GUARDED_ENV_NAMES:  # đúng danh sách biến mà backend _production_guard kiểm
+        value = env.get(key, "")
+        if value and looks_dev_only(value) and not any(e.startswith(f"{key}:") for e in errors):
+            errors.append(f"{key}: là giá trị mẫu")
     cors = env.get("CORS_ORIGINS", "")
     if (
         not cors

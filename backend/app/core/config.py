@@ -7,14 +7,14 @@ Giá trị mặc định chỉ dành cho môi trường local/test; ``APP_ENV=pr
 
 from __future__ import annotations
 
-import base64
-import binascii
 from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated, Any
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from app.core.devonly_rules import DEV_ONLY_MARKERS, GUARDED_ENV_NAMES, looks_dev_only
 
 CsvList = Annotated[list[str], NoDecode]
 CsvSecretList = Annotated[list[SecretStr], NoDecode]  # repr không lộ key
@@ -27,46 +27,12 @@ class AppEnv(StrEnum):
     PRODUCTION = "production"
 
 
-_DEV_ONLY_MARKERS = (
-    "dev-only",
-    "change-me",
-    "changeme",
-    "replace-me",
-    "placeholder",
-    "example.invalid",
-    "dummy-secret",
-    "local-dev",
-    "sample-key",
-    "not-for-prod",
-)
-
-
-def _normalize_marker_bytes(raw: bytes) -> bytes:
-    return raw.lower().replace(b"_", b"-").replace(b" ", b"-")
+_DEV_ONLY_MARKERS = DEV_ONLY_MARKERS
 
 
 def _looks_dev_only(secret: SecretStr | None) -> bool:
-    """True nếu giá trị (hoặc base64 của nó) chứa dấu hiệu dev-only/mẫu hoặc toàn 0."""
-    if secret is None:
-        return False
-    raw = secret.get_secret_value().strip()
-    if len(raw) >= 16 and set(raw) == {"0"}:
-        return True
-    candidates: list[bytes] = [raw.encode("utf-8", "ignore")]
-    for decoder in (base64.b64decode, base64.urlsafe_b64decode):
-        try:
-            padded = raw + "=" * (-len(raw) % 4)
-            decoded = decoder(padded)
-            if len(decoded) >= 16 and all(b == 0 for b in decoded):
-                return True
-            candidates.append(decoded)
-        except (binascii.Error, ValueError):
-            continue
-    markers = tuple(m.encode() for m in _DEV_ONLY_MARKERS)
-    return any(
-        any(marker in _normalize_marker_bytes(candidate) for marker in markers)
-        for candidate in candidates
-    )
+    """True nếu bí mật khớp luật dev-only/mẫu dùng chung (``devonly_rules``)."""
+    return secret is not None and looks_dev_only(secret.get_secret_value())
 
 
 def _split_csv(value: Any) -> Any:
@@ -80,6 +46,7 @@ class Settings(BaseSettings):
         env_file=None,
         case_sensitive=False,
         extra="ignore",
+        hide_input_in_errors=True,  # ValidationError không in input_value (có thể chứa bí mật)
     )
 
     # --- Ứng dụng ---------------------------------------------------------
@@ -212,23 +179,7 @@ class Settings(BaseSettings):
         Production/staging: từ chối bí mật dev-only (vd khóa mẫu của docker-compose local)."""
         if self.app_env in (AppEnv.PRODUCTION, AppEnv.STAGING):
             dev_only = [
-                name
-                for name, value in {
-                    "KMS_MASTER_KEK": self.kms_master_kek,
-                    "KMS_MASTER_KEK_PREV": self.kms_master_kek_prev,
-                    "PEPPER_B2B_PHONE": self.pepper_b2b_phone,
-                    "PEPPER_B2B_PHONE_PREV": self.pepper_b2b_phone_prev,
-                    "PEPPER_MULE_ACCOUNT": self.pepper_mule_account,
-                    "PEPPER_MULE_ACCOUNT_PREV": self.pepper_mule_account_prev,
-                    "ED25519_POLICY_PRIVATE_KEY": self.ed25519_policy_private_key,
-                    "JWT_OPS_SECRET": self.jwt_ops_secret,
-                    "SANDBOX_VIP_CODE": self.sandbox_vip_code,
-                    "JUDGE_OPS_QUICK_LOGIN_CODE": self.judge_ops_quick_login_code,
-                    "VAPID_PRIVATE_KEY": self.vapid_private_key,
-                    "SMS_API_KEY": self.sms_api_key,
-                    "EMAIL_API_KEY": self.email_api_key,
-                }.items()
-                if _looks_dev_only(value)
+                name for name in GUARDED_ENV_NAMES if _looks_dev_only(getattr(self, name.lower()))
             ]
             if dev_only:
                 raise ValueError(
@@ -263,4 +214,13 @@ class Settings(BaseSettings):
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Settings singleton (đọc env một lần). Test có thể gọi ``get_settings.cache_clear()``."""
-    return Settings()
+    try:
+        return Settings()
+    except ValidationError as exc:
+        # errors()/json() của ValidationError chứa toàn bộ input (kể cả bí mật) → chỉ giữ tên field
+        # + loại lỗi (+ thông điệp của guard nội bộ, vốn chỉ nêu tên biến).
+        parts = []
+        for err in exc.errors(include_input=False, include_url=False, include_context=False):
+            loc = ".".join(str(x) for x in err["loc"])
+            parts.append(f"{loc}: {err['msg']}" if not loc else f"{loc}: {err['type']}")
+        raise RuntimeError("Cấu hình không hợp lệ — " + "; ".join(parts)) from None
