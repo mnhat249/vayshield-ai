@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -102,6 +103,26 @@ async def test_register_race_same_pubkey_one_wins_other_409(bound_db: AsyncEngin
     assert len(errors) == 3
     assert all(isinstance(e, AppError) and e.status_code == 409 for e in errors)
     assert await repo.pubkey_exists(pk)
+
+
+async def test_t04_m5_register_race_same_phone_one_links_no_500(bound_db: AsyncEngine) -> None:
+    """T04/M5: đăng ký đồng thời cùng SĐT (khóa khác nhau): đúng 1 thiết bị chiếm blind index SĐT,
+    các request còn lại không lỗi (create → False, thiết bị không gắn SĐT); không IntegrityError."""
+    import dataclasses
+
+    repo = SqlDeviceRepository()
+    phone = uuid.uuid4().hex * 2
+    devices = [
+        dataclasses.replace(
+            _device(b"\x30" + uuid.uuid4().bytes * 5),
+            phone_blind_hmac=phone,
+            phone_optin_exp_at=datetime.now(UTC) + timedelta(days=90),
+        )
+        for _ in range(5)
+    ]
+    results = await asyncio.gather(*(repo.create(d) for d in devices), return_exceptions=True)
+    assert not [r for r in results if isinstance(r, BaseException)]
+    assert results.count(True) == 1 and results.count(False) == 4
 
 
 @pytest.fixture

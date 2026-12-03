@@ -186,3 +186,19 @@ async def test_guardian_session_resolves_after_pairing(
     link_id, token = await pair_guardian(client, fake_clock)
     session = await services.pairing.resolve_session(token)
     assert session.link.link_id == link_id
+
+
+async def test_t04_m5_concurrent_confirm_same_code_exactly_one_wins(
+    client: httpx.AsyncClient, services: RealtimeServices, fake_clock: FakeClock
+) -> None:
+    """T04/M5: 2 người thân xác nhận ĐỒNG THỜI cùng mã → đúng 1 thành công (200), còn lại lỗi
+    nghiệp vụ 4xx theo contract (không 500, không tạo 2 link ACTIVE)."""
+    import asyncio
+
+    code = str((await _init(client, fake_clock))["pairing_code"])
+    payload = {"pairing_code": code, "consent_accepted": True}
+    results = await asyncio.gather(*(client.post(CONFIRM, json=payload) for _ in range(5)))
+    codes = sorted(r.status_code for r in results)
+    assert codes.count(200) == 1, codes
+    assert all(c in (404, 423) for c in codes if c != 200), codes
+    assert code not in "".join(r.text for r in results if r.status_code != 200)
