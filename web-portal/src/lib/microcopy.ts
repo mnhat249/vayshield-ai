@@ -282,8 +282,8 @@ export function friendlyErrorMessage(code?: string, serverMessage?: string): str
       return "Mã ghép đôi đã bị khóa do nhập sai quá số lần quy định. Hãy tạo mã mới trên máy người vay.";
     case "SERVICE_DEGRADED":
     case "UPSTREAM_TIMEOUT":
-      return "Kết nối đọc ảnh đang bận — ảnh bạn chọn vẫn còn nguyên. Bấm Thử lại, hoặc bấm Nhập số tiền thay thế để tự điền 3 ô số và tính ngay.";
+      return "Kết nối đang bận, dữ liệu của bạn vẫn còn nguyên. Hãy thử lại sau giây lát nhé.";
     default:
-      return "Kết nối tạm gián đoạn — dữ liệu của bạn vẫn còn nguyên. Hãy thử lại hoặc bấm Nhập số tiền thay thế nhé.";
+      return "Kết nối tạm gián đoạn, dữ liệu của bạn vẫn còn nguyên. Hãy thử lại sau giây lát nhé.";
   }
 }

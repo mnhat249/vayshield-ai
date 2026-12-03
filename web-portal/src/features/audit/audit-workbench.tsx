@@ -26,6 +26,14 @@ import { VerdictReceiptCard } from "./verdict-receipt-card";
 
 type InputMode = "photo" | "manual";
 
+type QuickPayload = Parameters<ReturnType<typeof useSseContractAudit>["runQuickCalculate"]>[0];
+type LastAction =
+  | { kind: "photo" }
+  | { kind: "sample"; id: string }
+  | { kind: "manual"; payload: QuickPayload };
+
+const MAX_UPFRONT_FEE_VND = 1_000_000_000; // contracts/openapi.yaml: upfront_fee_amount_vnd.maximum
+
 /**
  * Màn hình chính (/): công cụ kiểm tra hợp đồng là trọng tâm,
  * kèm lối vào cấp cứu, ví dụ mẫu và nhập nhanh số liệu.
@@ -65,6 +73,9 @@ export function AuditWorkbench({
   // Số tiền phí ứng trước do người dùng nhập (đồng, số nguyên); undefined = để trống
   const [manualUpfrontAmount, setManualUpfrontAmount] = useState<number | undefined>(undefined);
   const [upfrontError, setUpfrontError] = useState<string | null>(null);
+  const [manualError, setManualError] = useState<string | null>(null);
+  const [lastAction, setLastAction] = useState<LastAction | null>(null);
+  const [busyNote, setBusyNote] = useState("Đang xử lý… không cần bấm lại.");
 
   // Khoá chống bấm đúp: ref chặn ngay lập tức, state để render nút disabled
   const busyRef = useRef(false);
@@ -79,9 +90,10 @@ export function AuditWorkbench({
     if (state.status === "done" && state.result) onAuditCompleted?.(true);
   }, [state.status, state.result, onAuditCompleted]);
 
-  const guarded = useCallback(async (task: () => Promise<unknown>) => {
+  const guarded = useCallback(async (note: string, task: () => Promise<unknown>) => {
     if (busyRef.current) return;
     busyRef.current = true;
+    setBusyNote(note);
     setSubmitting(true);
     try {
       await task();
@@ -96,15 +108,42 @@ export function AuditWorkbench({
       toast.info("Bạn hãy chọn ít nhất 1 ảnh hợp đồng, hoặc bấm thử 1 trong 3 mẫu bên dưới nhé.");
       return;
     }
-    await guarded(() => runAudit(files, { captureSource: "GALLERY" }));
+    setLastAction({ kind: "photo" });
+    await guarded("Đang đọc ảnh… không cần bấm lại.", () =>
+      runAudit(files, { captureSource: "GALLERY" })
+    );
   };
 
   const handleRunSample = async (sampleId: string) => {
-    await guarded(() => runSample(sampleId, dailyWageVnd));
+    setLastAction({ kind: "sample", id: sampleId });
+    await guarded("Đang chạy ví dụ… không cần bấm lại.", () =>
+      runSample(sampleId, dailyWageVnd)
+    );
+  };
+
+  const runManual = async (payload: QuickPayload) => {
+    setLastAction({ kind: "manual", payload });
+    setManualError(null);
+    await guarded("Đang tính… không cần bấm lại.", async () => {
+      try {
+        await runQuickCalculate(payload);
+      } catch {
+        setManualError("Chưa tính được lúc này. Số bạn nhập vẫn còn nguyên, hãy thử lại sau giây lát nhé.");
+      }
+    });
   };
 
   const handleRetry = async () => {
-    await guarded(() => retryLast());
+    if (!lastAction) return;
+    if (lastAction.kind === "photo") {
+      await guarded("Đang đọc ảnh… không cần bấm lại.", () => retryLast());
+    } else if (lastAction.kind === "sample") {
+      await guarded("Đang chạy ví dụ… không cần bấm lại.", () =>
+        runSample(lastAction.id, dailyWageVnd)
+      );
+    } else {
+      await runManual(lastAction.payload);
+    }
   };
 
   const handleManualSubmit = async (e: React.FormEvent) => {
@@ -118,9 +157,12 @@ export function AuditWorkbench({
       setUpfrontError("Hãy nhập số tiền phí bên cho vay đòi chuyển trước (lớn hơn 0).");
       return;
     }
+    if (manualUpfront && (manualUpfrontAmount ?? 0) > MAX_UPFRONT_FEE_VND) {
+      setUpfrontError("Số tiền phí vượt mức tối đa 1.000.000.000 đồng. Hãy kiểm tra lại số 0.");
+      return;
+    }
     setUpfrontError(null);
-    await guarded(() =>
-      runQuickCalculate({
+    await runManual({
         nominal_principal_vnd: Math.max(manualNominal, manualNet),
         net_disbursed_vnd: manualNet,
         total_repayment_vnd: manualRepay,
@@ -128,8 +170,7 @@ export function AuditWorkbench({
         daily_wage_vnd: dailyWageVnd,
         upfront_fee_demanded: manualUpfront,
         upfront_fee_amount_vnd: manualUpfront ? Math.trunc(manualUpfrontAmount ?? 0) : null,
-      })
-    );
+    });
   };
 
   const handleResetAll = () => {
@@ -194,15 +235,18 @@ export function AuditWorkbench({
           <AlertDescription className="text-foreground/85">
             {state.errorMessage ||
               "Bạn không cần chờ: nhập số tiền vay, thực nhận và phải trả, VayShield tính ngay."}
+            {lastAction
+              ? " Bấm Thử lại, hoặc bấm Nhập số tiền thay thế để tự điền 3 ô số."
+              : " Bấm Nhập số tiền thay thế để tự điền 3 ô số."}
           </AlertDescription>
           <div className="col-span-2 flex flex-wrap gap-2 pt-1">
-            {files.length > 0 && (
+            {lastAction && (
               <Button onClick={() => void handleRetry()} disabled={busy}>
                 Thử lại
               </Button>
             )}
             <Button
-              variant={files.length > 0 ? "outline" : "default"}
+              variant={lastAction ? "outline" : "default"}
               onClick={() => {
                 reset();
                 setInputMode("manual");
@@ -358,6 +402,12 @@ export function AuditWorkbench({
                     </div>
                   )}
 
+                  {manualError && (
+                    <p role="alert" className="text-sm text-danger">
+                      {manualError}
+                    </p>
+                  )}
+
                   <Button
                     type="submit"
                     size="lg"
@@ -375,7 +425,7 @@ export function AuditWorkbench({
 
           {busy && (
             <p id="audit-busy-note" role="status" className="text-sm text-muted-foreground">
-              Đang đọc ảnh… vui lòng đợi, không cần bấm lại.
+              {busyNote}
             </p>
           )}
 

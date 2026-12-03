@@ -11,7 +11,7 @@ const spies = vi.hoisted(() => ({
   runSample: vi.fn(),
   runQuickCalculate: vi.fn(),
   retryLast: vi.fn(),
-  mode: { next: "pending" as "pending" | "error" | "done" },
+  mode: { next: "pending" as "pending" | "error" | "done", sample: "pending", quickFails: false },
 }));
 
 vi.mock("@/hooks/useSseContractAudit", async () => {
@@ -40,12 +40,17 @@ vi.mock("@/hooks/useSseContractAudit", async () => {
             }));
           }
         },
-        runSample: (...a: unknown[]) => {
+        runSample: async (...a: unknown[]) => {
           spies.runSample(...a);
+          if (spies.mode.sample === "error") {
+            setState((s) => ({ ...s, status: "error", errorMessage: "Mẫu lỗi" }));
+            return;
+          }
           return new Promise<void>(() => {});
         },
         runQuickCalculate: async (...a: unknown[]) => {
           spies.runQuickCalculate(...a);
+          if (spies.mode.quickFails) throw new Error("boom");
         },
         retryLast: spies.retryLast,
         recalculate: vi.fn(),
@@ -107,6 +112,8 @@ import { AuditWorkbench } from "../audit-workbench";
 beforeEach(() => {
   vi.clearAllMocks();
   spies.mode.next = "pending";
+  spies.mode.sample = "pending";
+  spies.mode.quickFails = false;
 });
 
 describe("AuditWorkbench", () => {
@@ -134,7 +141,7 @@ describe("AuditWorkbench", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Kiểm tra hợp đồng" }));
     });
-    expect(screen.getByText("Mạng yếu")).toBeInTheDocument();
+    expect(screen.getByText(/Mạng yếu/)).toBeInTheDocument();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
     });
@@ -197,5 +204,53 @@ describe("AuditWorkbench", () => {
       fireEvent.click(screen.getByRole("button", { name: "Kiểm tra hợp đồng" }));
     });
     expect(onDone).toHaveBeenCalledWith(true);
+  });
+
+  it("EC-UX23: mẫu lỗi rồi Thử lại gọi runSample đúng id, không gọi retryLast", async () => {
+    spies.mode.sample = "error";
+    render(<AuditWorkbench />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Mẫu 1/ }));
+    });
+    expect(spies.runSample).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Thử lại" }));
+    });
+    expect(spies.runSample).toHaveBeenCalledTimes(2);
+    expect(spies.runSample.mock.calls[1][0]).toBe("s1");
+    expect(spies.retryLast).not.toHaveBeenCalled();
+  });
+
+  it("EC-UX23: 'Nhập số tiền thay thế' vẫn giữ ảnh đã chọn", async () => {
+    spies.mode.next = "error";
+    render(<AuditWorkbench />);
+    fireEvent.click(screen.getByText("thêm ảnh giả"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Kiểm tra hợp đồng" }));
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Nhập số tiền thay thế" }));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("tab", { name: "Ảnh hợp đồng" }));
+    expect(screen.getByText("hop-dong.png")).toBeInTheDocument();
+  });
+
+  it("tính nhanh lỗi hiện thông báo inline", async () => {
+    spies.mode.quickFails = true;
+    const user = userEvent.setup();
+    render(<AuditWorkbench />);
+    await user.click(screen.getByRole("tab", { name: "Nhập số tiền" }));
+    await user.click(screen.getByRole("button", { name: "Tính lãi thật" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Chưa tính được/);
+  });
+
+  it("EC-UX26: phí vượt 1.000.000.000 đồng bị chặn, không gửi", async () => {
+    const user = userEvent.setup();
+    render(<AuditWorkbench />);
+    await user.click(screen.getByRole("tab", { name: "Nhập số tiền" }));
+    await user.click(screen.getByLabelText(/đòi chuyển phí/));
+    await user.type(screen.getByLabelText(/Số tiền phí ứng trước/), "2000000000");
+    await user.click(screen.getByRole("button", { name: "Tính lãi thật" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/tối đa/);
+    expect(spies.runQuickCalculate).not.toHaveBeenCalled();
   });
 });
