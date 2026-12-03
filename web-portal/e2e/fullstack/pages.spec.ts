@@ -11,7 +11,6 @@ import { generateKeyPairSync, randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { API_BASE, Monitor, evidenceShot, expect, isMobileProject, test } from "./fixtures";
 import { solveProofOfWork } from "../../src/lib/device-crypto";
-import { EXPECT_KNOWN_BUGS, describeBug } from "./known-bugs";
 
 const ROUTES = ["/", "/shield", "/guardian", "/triage", "/workspace", "/developers", "/sandbox-split", "/demo"] as const;
 
@@ -25,7 +24,6 @@ function expectNoRuntimeErrors(monitor: Monitor): void {
 test.describe("Quét từng trang: lỗi runtime + tràn ngang", () => {
   for (const route of ROUTES) {
     test(`quét ${route}`, async ({ page, monitor }) => {
-      if (route === "/workspace") test.fail(EXPECT_KNOWN_BUGS && isMobileProject(), describeBug("B7"));
       await page.goto(route);
       await page.waitForLoadState("networkidle").catch(() => undefined);
       await page.waitForTimeout(1_500);
@@ -159,7 +157,6 @@ test.describe("/triage", () => {
   });
 
   test("B14 — web giải được PoW đăng ký thiết bị một cách tin cậy (hạn mức 120/giờ/IP, không rơi về 10)", async ({ browser, monitor }) => {
-    test.fail(EXPECT_KNOWN_BUGS, describeBug("B14"));
     test.setTimeout(60_000);
     // (1) Đường thật trên trình duyệt: context MỚI = máy mới (IndexedDB trống) → web đăng ký thiết bị trước
     //     lệnh ký đầu tiên. Chỉ GHI NHẬN (kết quả ngẫu nhiên theo tốc độ CPU) — không assert ở đây.
@@ -175,20 +172,21 @@ test.describe("/triage", () => {
       const res = await reg.response();
       const body = JSON.parse(reg.postData() ?? "{}") as { proof_of_work?: unknown };
       monitor.note(`trình duyệt thật: register sau ${Date.now() - t0}ms → HTTP ${res?.status()} proof_of_work=${JSON.stringify(body.proof_of_work)}`);
+      expect(body.proof_of_work, "web phải gửi PoW (Web Worker, T06e)").not.toBeNull();
     } finally {
       await ctx.close();
     }
-    // (2) Độ tin cậy: gọi ĐÚNG hàm sản phẩm với ĐÚNG tham số web đang dùng (api-client.ts:153 → 18 bit, 800 ms).
-    //     18 bit cần trung bình 2^18 = 262.144 lần SHA-256; máy dev ~215k lần/giây → chỉ ~50-70% kịp,
-    //     điện thoại giá rẻ chậm hơn nhiều lần → gần như luôn null → backend áp hạn mức 10 máy/giờ/IP.
+    // (2) Độ tin cậy: gọi ĐÚNG hàm sản phẩm với ĐÚNG tham số web đang dùng (api-client.ts
+    //     DEVICE_POW_DIFFICULTY_BITS=18, DEVICE_POW_BUDGET_MS=20_000; không import api-client vì nó dùng
+    //     import.meta). Trước T06e: ngân sách 800 ms + WebCrypto từng hash → 50-70% (máy dev), ~0% máy yếu.
     const TRIES = 20;
     let solved = 0;
     const started = Date.now();
     for (let i = 0; i < TRIES; i += 1) {
       const spki = randomBytes(91).toString("base64");
-      if ((await solveProofOfWork(spki, 18, 800)) !== null) solved += 1;
+      if ((await solveProofOfWork(spki, 18, 20_000)) !== null) solved += 1;
     }
-    monitor.note(`solveProofOfWork(…, 18, 800): giải được ${solved}/${TRIES} lần trong ${Date.now() - started}ms (Node WebCrypto)`);
+    monitor.note(`solveProofOfWork(…, 18, 20000): giải được ${solved}/${TRIES} lần trong ${Date.now() - started}ms (Node WebCrypto)`);
     test.info().annotations.push({ type: "B14", description: monitor.notes.join(" | ") });
     expect(solved, "PoW thất bại → proof_of_work=null → hạn mức 10 thiết bị/giờ/IP (registration.py:47)").toBeGreaterThanOrEqual(TRIES - 1);
   });
@@ -255,7 +253,6 @@ test.describe("/triage", () => {
   });
 
   test("B8 — số Công an 113 là nút gọi tel:113", async ({ page }) => {
-    test.fail(EXPECT_KNOWN_BUGS, describeBug("B8"));
     await page.goto("/triage");
     await page.getByRole("button", { name: /Tạo danh sách việc cần làm & hồ sơ/ }).click();
     await expect(page.getByText("Công an", { exact: true })).toBeVisible();
@@ -307,18 +304,27 @@ test.describe("/workspace", () => {
     expect(monitor.of("pageerror", "hydration")).toEqual([]);
   });
 
-  test("B9 — 'Mở ngay 1 chạm' gọi backend thật (đăng nhập giám khảo/live feed) khi backend sẵn sàng", async ({ page, monitor }) => {
-    test.fail(EXPECT_KNOWN_BUGS, describeBug("B9"));
+  test("B9 (thiết kế đã chốt) — 1 chạm không mã: mô phỏng có thông báo, không gọi /ops/*", async ({ page, monitor }) => {
     await openWorkspaceOneTap(page);
-    await page.waitForTimeout(2_000);
+    await expect(page.getByTestId("ops-simulation-notice")).toContainText(/mô phỏng/i);
     await monitor.settle();
     const opsCalls = monitor.apiCalls.filter((c) => c.path.startsWith("/api/v1/ops/"));
-    monitor.note(`gọi /api/v1/ops/* sau 1 chạm: ${opsCalls.length}`);
-    expect(opsCalls.length).toBeGreaterThan(0);
+    expect(opsCalls, "không mã giám khảo thì không gọi token (tránh 401 + cạn hạn mức)").toEqual([]);
+  });
+
+  test("B9 (thiết kế đã chốt) — link #judge=<mã> đăng nhập thật và xoá mã khỏi URL", async ({ page, monitor }) => {
+    const code = process.env.FULLSTACK_JUDGE_CODE ?? "";
+    const tokP = page.waitForResponse((r) => r.url().endsWith("/api/v1/ops/auth/token"));
+    await page.goto(`/workspace#judge=${encodeURIComponent(code)}`);
+    const tok = await tokP;
+    test.skip(tok.status() === 401, "backend chạy sẵn dùng mã giám khảo khác FULLSTACK_JUDGE_CODE");
+    expect(tok.status()).toBe(200);
+    await expect.poll(() => page.evaluate(() => window.location.hash)).toBe("");
+    await monitor.settle();
+    expect(monitor.apiCalls.some((c) => c.path === "/api/v1/ops/mule-clusters")).toBe(true);
   });
 
   test("B10 — nhãn '[Dữ liệu Mô phỏng Thực tiễn]' không bị lặp đôi", async ({ page }) => {
-    test.fail(EXPECT_KNOWN_BUGS, describeBug("B10"));
     await openWorkspaceOneTap(page);
     await page.getByRole("button", { name: /\*\*\*\*/ }).first().click();
     await expect(page.getByRole("dialog").getByText(/Hồ sơ Tài khoản Mồi/)).toBeVisible();
@@ -369,7 +375,6 @@ test.describe("/developers, /sandbox-split, /demo", () => {
   });
 
   test("B6 — /demo sandbox: 'Báo khẩn cấp cho người thân' giải thích chế độ Dùng thử, không báo lỗi xác thực", async ({ page, monitor }) => {
-    test.fail(EXPECT_KNOWN_BUGS, describeBug("B6"));
     await page.goto("/demo");
     await page.getByRole("button", { name: /Chạy kịch bản lừa đảo/ }).click();
     const dialog = page.getByRole("alertdialog");

@@ -19,7 +19,6 @@ import {
   validateJsonResponse,
   type Json,
 } from "./contract";
-import { EXPECT_KNOWN_BUGS, describeBug } from "./known-bugs";
 
 const API = process.env.FULLSTACK_API_BASE_URL ?? "http://127.0.0.1:8001";
 const WEB_ORIGIN = process.env.FULLSTACK_WEB_BASE_URL ?? "http://127.0.0.1:3100";
@@ -260,7 +259,6 @@ test.describe("Backend trực tiếp × contract", () => {
   }
 
   test("B13 — ảnh mẫu sandbox KHÔNG bị gắn cờ PROMPT_INJECTION_SUSPECTED (chữ ẩn) sai", async ({ request }) => {
-    test.fail(EXPECT_KNOWN_BUGS, describeBug("B13"));
     const token = await sandboxToken(request);
     const file = "sample-legit-transparent.webp";
     const res = await request.post(`${API}/api/v1/audits/contract-stream`, {
@@ -332,7 +330,6 @@ test.describe("Backend trực tiếp × contract", () => {
     test.skip(res.status() === 401, "mã giám khảo không khớp backend chạy sẵn");
     const health = (await (await request.get(`${API}/healthz`)).json()) as { checks: { database: string } };
     test.skip(health.checks.database !== "skipped", "chỉ tái hiện được khi backend chạy không có DATABASE_URL");
-    test.fail(EXPECT_KNOWN_BUGS, describeBug("B12"));
     const { access_token } = (await res.json()) as { access_token: string };
     const auth = { Authorization: `Bearer ${access_token}` };
     const clusters = await request.get(`${API}/api/v1/ops/mule-clusters?limit=25`, { headers: auth });

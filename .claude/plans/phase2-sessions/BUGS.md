@@ -3,6 +3,27 @@
 > Chỉ ghi lỗi, KHÔNG sửa code sản phẩm. Người sửa: T06a/b/c (đề xuất cuối file).
 > Ngày chạy: 2026-12-03 · Máy dev không Docker/Postgres/Redis/Gemini (xem CLAUDE.md §10).
 
+## Trạng thái sau Session 1 (cập nhật 2026-12-03, đã merge vào `claude/cool-volta-eavdw7`)
+
+| Lỗi | Trạng thái | Sửa ở | Bằng chứng hồi quy |
+| --- | --- | --- | --- |
+| B1 APR ×100 (blocker) | đã sửa | T06a | `apr-format.test.ts`; e2e B1 |
+| B2 thiếu biểu đồ xoáy nợ | đã sửa (+ không cộng lặp khấu trừ đầu kỳ) | T06a | `rollover.test.ts` (parity backend, bất biến mốc=kỳ hạn); e2e B2 mở accordion, mốc 30 ngày 12.400.000 |
+| B3 số bịa ở dải sửa | đã sửa | T06a + T07 (contract) | `useSseContractAudit.b3.test.tsx`, `test_t07_contract_b3_b12.py`; e2e B3 |
+| B4 recalc 404 sau mẫu | đã sửa | T06a | e2e B4 |
+| B5 voice mất số | đã sửa | T06a | `useSseContractAudit.test.tsx`; e2e B5 |
+| B6 /demo 401 sandbox | đã sửa | T06b | `shield-escalate-sandbox.test.tsx`; e2e B6 |
+| B7 tràn 390px | đã sửa | T06b | e2e quét /workspace mobile |
+| B8 tel:113 | đã sửa | T06b | e2e B8 |
+| B9 1 chạm không gọi backend | **chốt là thiết kế** (người dùng duyệt): không mã → mô phỏng có thông báo, không gọi /ops; có mã/`#judge=` → dữ liệu thật | T06b | `ops-studio.test.tsx`; e2e B9 (2 test thiết kế) |
+| B10 nhãn lặp | đã sửa | T06b | e2e B10 |
+| B11 audit.error dùng quick-calc | đã sửa | T06a | e2e B11 |
+| B12 503 không khai | đã sửa (contract) | T07 | `test_t07_contract_b3_b12.py`; e2e B12 |
+| B13 cờ chữ ẩn sai | đã sửa | T06c | `test_b13_hidden_text_flag.py` + 36 biến thể tấn công |
+| B14 PoW không tin cậy | đã sửa (Web Worker, giữ 18 bit) | T06e | `pow-b14.test.ts`, `device-registration-b14.test.ts`; Chromium CPU×4 20/20 có PoW |
+
+`known-bugs.ts` đã rỗng: toàn bộ test trên chạy như test hồi quy bình thường.
+
 ## Cách chạy (1 lệnh)
 
 ```bash

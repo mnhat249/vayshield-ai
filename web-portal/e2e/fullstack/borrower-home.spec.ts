@@ -10,7 +10,6 @@ import path from "node:path";
 import type { Page, Response } from "@playwright/test";
 import { parseSse, sseTransport, validateAuditStream, type SseFrame } from "./contract";
 import { API_BASE, SAMPLES_DIR, evidenceShot, expect, test, waitApi, type Monitor } from "./fixtures";
-import { EXPECT_KNOWN_BUGS, describeBug } from "./known-bugs";
 
 const IMAGE_SAMPLES = [
   { file: "sample-legit-transparent.webp", tone: "legit" },
@@ -120,7 +119,6 @@ test.describe("/ — upload 4 ảnh mẫu qua SSE thật", () => {
     await page.getByRole("button", { name: /^Kiểm tra hợp đồng$/ }).click();
     const frames = parseSse(await (await respP).text());
     test.skip(!frames.some((f) => f.event === "audit.error"), "chỉ tái hiện khi luồng ảnh trả audit.error (không Gemini)");
-    test.fail(EXPECT_KNOWN_BUGS, describeBug("B11"));
     const auditId = (frames[0].data as { audit_id: string }).audit_id;
     await page.getByRole("button", { name: "Nhập số tiền thay thế" }).click();
     const reqP = page.waitForRequest((r) => r.url().startsWith(API_BASE) && /recalculate|quick-calculate/.test(r.url()) && r.method() === "POST");
@@ -178,7 +176,6 @@ test.describe("/ — mẫu 1 chạm (try-sample) → kết quả → sửa số"
   });
 
   test("B1 — lãi suất hiển thị đúng đơn vị %/năm (Vietcombank 14,1%/năm, không phải 1.411%)", async ({ page, monitor }) => {
-    test.fail(EXPECT_KNOWN_BUGS, describeBug("B1"));
     const { frames } = await runQuickSample(page, monitor, QUICK_SAMPLES[2]);
     const apr = verdictOf(frames).apr_vn_365 ?? 0;
     const expected = apr.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
@@ -190,15 +187,16 @@ test.describe("/ — mẫu 1 chạm (try-sample) → kết quả → sửa số"
   });
 
   test("B2 — thẻ kết quả có biểu đồ xoáy nợ 30-60-90 ngày (Recharts)", async ({ page, monitor }) => {
-    test.fail(EXPECT_KNOWN_BUGS, describeBug("B2"));
     await runQuickSample(page, monitor, QUICK_SAMPLES[0]);
     const card = page.locator('[class*="border-l-4"]').filter({ hasText: "Kiểm tra mới" }).first();
-    await expect(card.getByText(/xoáy nợ/i)).toBeVisible({ timeout: 3_000 });
+    // Biểu đồ nằm trong accordion đóng sẵn (không chiếm chỗ thẻ kết quả) → mở rồi mới kiểm.
+    await card.getByRole("button", { name: /Xem biểu đồ xoáy nợ 30-60-90 ngày/ }).click();
     await expect(card.locator(".recharts-surface")).toHaveCount(1, { timeout: 3_000 });
+    // gốc ghi 10tr, trả 10,8tr / 14 ngày: mốc 30 ngày = 3 lần gia hạn → 10tr + 3×800k = 12.400.000
+    await expect(card.getByTestId("debt-spiral-list")).toContainText("12.400.000");
   });
 
   test("B3 — dải sửa số điền sẵn đúng số phải trả & kỳ hạn của khoản vay (10,8tr / 14 ngày)", async ({ page, monitor }) => {
-    test.fail(EXPECT_KNOWN_BUGS, describeBug("B3"));
     await runQuickSample(page, monitor, QUICK_SAMPLES[0]);
     const toggle = page.getByRole("button", { name: /Sửa nhanh 3 ô/ });
     if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
@@ -211,7 +209,6 @@ test.describe("/ — mẫu 1 chạm (try-sample) → kết quả → sửa số"
   });
 
   test("B4 — tính lại sau mẫu 1 chạm không phát sinh 404 /recalculate + lỗi console", async ({ page, monitor }) => {
-    test.fail(EXPECT_KNOWN_BUGS, describeBug("B4"));
     await runQuickSample(page, monitor, QUICK_SAMPLES[0]);
     const toggle = page.getByRole("button", { name: /Sửa nhanh 3 ô/ });
     if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
@@ -252,7 +249,6 @@ test.describe("Ngăn kéo giọng nói (voice drawer)", () => {
   });
 
   test("B5 — thẻ kết quả giọng nói giữ số liệu đã nói (bị trừ 1.500.000đ, không phải '0 đ (đủ gốc)')", async ({ page, monitor }) => {
-    test.fail(EXPECT_KNOWN_BUGS, describeBug("B5"));
     await gotoHome(page);
     await page.getByRole("button", { name: /Dùng giọng nói/ }).click();
     const dialog = page.getByRole("dialog");
