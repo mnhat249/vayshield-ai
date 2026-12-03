@@ -3,11 +3,11 @@
 Plan: [`../phase2-sessions.md`](../phase2-sessions.md) · Cập nhật %: `node .claude/scripts/progress.js phase2-sessions --write`
 
 <!-- progress:start -->
-**Tổng tiến độ: 12.0%** `[██░░░░░░░░░░░░░░░░░░]` — merged 1/11 task · cập nhật 2026-12-03
+**Tổng tiến độ: 13.9%** `[███░░░░░░░░░░░░░░░░░]` — merged 1/11 task · cập nhật 2026-12-03
 
 | Wave | Tiến độ | | Mốc | Tiến độ |
 |---|---|---|---|---|
-| W1 | 67% | | S1 | 55% |
+| W1 | 78% | | S1 | 63% |
 | W2 | 0% | | S2 | 0% |
 | W3 | 0% | | S3 | 0% |
 | W4 | 0% | | S4 | 0% |
@@ -25,7 +25,7 @@ Cột **Mốc** = session (S1..S6). Dòng T20/T30/T40/T50/T60 là khung session,
 | T01 | WP2-07 | Android CI xanh (lint QueryAllPackages) | 1 | S1 | – | 4 | merged | main e9783f1 | Android CI main xanh (e9783f1) | người làm trực tiếp trên main | 2026-12-03 | tools:ignore + lý do; Play cần Permissions Declaration |
 | T02 | WP2-04 | Web Push thật cho /guardian | 1 | S1 | – | 4 | reviewed | task/phase2-sessions/T02 | pass @715cf7d (tsc ✓, lint ✓, vitest 142✓, build ✓; mutation "Thoát không unsubscribe" → đỏ; screenshot /guardian 1440+390: SW scope /, không tràn, 0 lỗi console) | approve vòng 3 (0/0); 5 minor + 2 nit đã sửa @715cf7d | 2026-12-03 | sw.js chưa được register |
 | T03 | WP1-11 | Benchmark trung thực (nợ review T17) | 1 | S1 | – | 4 | reviewed | task/phase2-sessions/T03 | approve vòng 2 (10 mutation đều đỏ; tái lập từng byte); nit "20 STK" đã sửa @e7beb4f | changes(0/2): test R1/R2 không bắt mutation (bỏ cảnh báo oracle; đọc nhãn) → đang sửa | 2026-12-03 | Không gọi Gemini thật |
-| T04 | WP1-12 | Nợ review T20/T21 + CI lint infra | 1 | S1 | – | 3 | running | task/phase2-sessions/T04 | pass @2b4e169 (backend 3337✓/87 skip pg-redis; infra 34✓; thử: "replacement-…"/"LocalDeviceToken" không bị chặn, Cyrillic/base64/CHANGE_ME bị chặn) | approve vòng 2 (0/0; 13 mutation, 10 bắt, 2 tương đương) — đang sửa 2 minor: khoá lặp 1 byte khác 0 (base64 0x07×32) lọt guard; ValidationError.errors() còn chứa env | 2026-12-03 | |
+| T04 | WP1-12 | Nợ review T20/T21 + CI lint infra | 1 | S1 | – | 3 | reviewed | task/phase2-sessions/T04 | pass @34734d5 (backend 3341✓/87 skip; infra 34✓; tự thử: base64 0x07×32 & hex 0xFF×32 bị chặn, khoá ngẫu nhiên không; get_settings → RuntimeError không lộ mật khẩu DB; preflight env.sample → 10 lỗi đúng chủ đích) | approve vòng 2 (0/0); 2 minor + nit đã sửa @34734d5 | 2026-12-03 | |
 | T05 | WP2-10 | Smoke full-stack tìm lỗi runtime → BUGS.md | 1 | S1 | – | 3 | running | task/phase2-sessions/T05 | – | – | 2026-12-03 | Chỉ tìm, không sửa |
 | T06 | – | Sửa lỗi từ BUGS.md (tách a/b/c) | 2 | S1 | T02,T05 | 4 | pending | task/phase2-sessions/T06 | – | – | 2026-12-03 | |
 | T20 | WP1-08,WP2-04,WP2-09 | S2 — Giải cứu 2 chiều end-to-end (khung) | 3 | S2 | S1 | 14 | pending | – | – | – | 2026-12-03 | /plan-feature đầu S2 |
@@ -60,3 +60,4 @@ Cột **Mốc** = session (S1..S6). Dòng T20/T30/T40/T50/T60 là khung session,
 | 2026-12-03 | T02 re-review v3: approve (0/0, 5 minor). Gửi sửa minor trước merge (m5 ưu tiên: Thoát phải unsubscribe push) |
 | 2026-12-03 | T02 vòng 4 @715cf7d: minor đã sửa (Thoát unsubscribe, hasValidSubscription 3 trạng thái, đã bật chỉ khi granted, chặn %); orchestrator tự verify + mutation + screenshot → sẵn sàng integrate (chờ người duyệt) |
 | 2026-12-03 | T04 re-review v2: approve (2 minor, 3 nit). Gửi sửa trước merge — minor 1 là lỗ hổng thật (khoá yếu lặp byte lọt guard) |
+| 2026-12-03 | T04 vòng 4 @34734d5: minor đã sửa + orchestrator tự verify → sẵn sàng integrate (chờ người duyệt). Nit còn: preflight `--help`/file thiếu ra traceback |
