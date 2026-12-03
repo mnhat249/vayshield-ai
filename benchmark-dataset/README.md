@@ -31,4 +31,5 @@ Tổng dung lượng ~2 MB (< 15 MB).
 - **Giọng nói**: chưa có file âm thanh. Cả 40 mẫu có `audio_file=null`, `audio_pending=true`; chỉ có transcript + nhãn slot. Cần thu/TTS sau (80 dB nhiễu xưởng may) để đo STT thật; hiện chỉ đo được bước chuẩn hóa tiền lóng + slot-filling trên transcript.
 - Trục `AudioMode` giả định gồm `NORMAL`, `IN_CALL`, `SPEAKERPHONE`; `TimeSinceDisb` tính bằng phút.
 - Các nhóm "FinCo/ngân hàng thật" là hợp đồng giả lập mô phỏng, không dùng hợp đồng thật.
-- Chỉ số/SLA (APR MAE < 0.05%, Advance-Fee Recall = 100%, Scam Recall >= 96.7%, FPR <= 3.3%, OTP leak = 0%...) lấy từ File 3 §6.1; bộ chấm điểm (evaluator) chưa nằm trong task này.
+- Chỉ số/SLA (APR MAE < 0.05%, Advance-Fee Recall = 100%, Scam Recall >= 96.7%, FPR <= 3.3%, OTP leak = 0%...) lấy từ File 3 §6.1; bộ chấm điểm nằm ở `runner/` (xem `runner/README.md`), kết quả ở `results/summary.md`.
+- **VS-Coercion-120**: 30 mẫu ROUTINE đều `audio_mode=NORMAL`, không MediaProjection; 89/90 mẫu SCAM có cuộc gọi/loa ngoài hoặc chia sẻ màn hình. Cảm biến vì vậy gần như tự tách nhãn - luật "chỉ cảm biến" đạt Scam Recall 98,9%, FPR 0% (đo ở Ablation 2). Cần thêm mẫu ROUTINE đang trong cuộc gọi / SCAM không có tín hiệu cảm biến để phép đo có ý nghĩa (sửa dữ liệu cần người duyệt).

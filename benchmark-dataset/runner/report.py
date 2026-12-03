@@ -50,9 +50,17 @@ LIMITATIONS = (
     "classifier/du lieu voi VS-Coercion-120 nen khong phai bang chung doc lap.",
     "Spoof Recall do tren mau mao danh do runner tu soan, khong lay tu anh VS-Contract-80.",
     "Voice chi do tren transcript (chua co audio/STT, chua co on 80 dB).",
-    "Luat ontology (T04/R06) va scanner injection (T19) da duoc chinh sua sau khi thay ket qua tren "
-    "chinh bo nay; khong co tap held-out rieng cho Coercion/Voice -> co rui ro khop qua muc (overfit).",
+    "Injection 10/10 tren bo nay nhung scanner T19 da chinh sau khi thay loi tren chinh bo nay; tap "
+    "giu rieng that (backend/tests/ai_pipeline/extraction/test_prompts_injection_heldout2.py) chi dat "
+    "recall 29/40 = 72,5% (FPR 0/47) -> KHONG trinh bay 'chong injection 100%'.",
+    "Luat ontology (R06) va bo chuan hoa voice (T19) cung duoc chinh sau khi thay FAIL tren chinh bo "
+    "nay; Coercion/Voice khong co tap held-out -> rui ro khop qua muc (overfit).",
 )
+
+
+def _n_ok_text(m: Metric) -> str:
+    """NOT_MEASURED (không mẫu nào được chấm) hiển thị trống thay vì n_ok = n gây hiểu nhầm."""
+    return "" if m.status == "NOT_MEASURED" else str(m.n_ok)
 
 
 def write_metrics_csv(
@@ -96,7 +104,7 @@ def write_metrics_csv(
                     m.sla.text() if m.sla else "",
                     m.status,
                     m.note,
-                    m.n_ok,
+                    _n_ok_text(m),
                     m.n_failed,
                     m.source,
                     gemini_fake_calls,
@@ -149,7 +157,7 @@ def _table(metrics: Sequence[Metric]) -> list[str]:
     for m in metrics:
         sla = m.sla.text() if m.sla else "-"
         lines.append(
-            f"| {m.dataset} | {m.name} | {fmt_value(m)} | {m.n} | {m.n_ok} | {m.n_failed} | {sla} "
+            f"| {m.dataset} | {m.name} | {fmt_value(m)} | {m.n} | {_n_ok_text(m) or '-'} | {m.n_failed} | {sla} "
             f"| {m.status} | {m.source or '-'} | {m.note} |"
         )
     return lines
