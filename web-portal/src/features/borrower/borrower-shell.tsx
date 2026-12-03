@@ -22,6 +22,8 @@ import { useGuardianWebSocket } from "@/hooks/useGuardianWebSocket";
 import { useJourneyBootstrap } from "@/hooks/useJourneyBootstrap";
 import { useVietnameseVoice } from "@/hooks/useVietnameseVoice";
 import type { BorrowerAuthOptions } from "@/lib/api-client";
+import { formatClock, isStaleAlert } from "@/lib/escalation-timeline";
+import { useEscalationStore } from "@/stores/useEscalationStore";
 import { useVayShieldStore } from "@/stores/useVayShieldStore";
 import { cn } from "@/lib/utils";
 import { ROLE_LINKS } from "./role-links";
@@ -73,6 +75,9 @@ export function BorrowerShell({ children, hasCompletedAudit = false }: BorrowerS
   const auth: BorrowerAuthOptions = { dailyWageVnd, consents };
   const { speak } = useVietnameseVoice(auth);
 
+  const receiveEscalationAck = useEscalationStore((s) => s.receiveAck);
+  const receiveEscalationFallback = useEscalationStore((s) => s.receiveFallback);
+
   const isShieldArmed = Boolean(shieldSessionId) && hsmState !== "S0_IDLE";
 
   // Kênh WebSocket 2 chiều nhận Thẻ Giải cứu từ Người thân
@@ -80,15 +85,29 @@ export function BorrowerShell({ children, hasCompletedAudit = false }: BorrowerS
     role: "BORROWER",
     enabled: Boolean(linkedGuardian) || Boolean(shieldSessionId),
     borrowerAuth: auth,
-    onRescueCard: (card) => {
+    onRescueCard: (card, sentAt) => {
+      // S2-EC45: thẻ cũ > 45 phút (máy mất mạng lâu, server phát lại khi nối) → không đọc to giữa đêm.
+      if (sentAt && isStaleAlert(sentAt, Date.now())) {
+        toast.info(
+          `Tin nhắn cũ từ ${card.guardian_alias} lúc ${formatClock(sentAt)} (khi máy bạn mất mạng). Hãy gọi lại khi thuận tiện.`,
+          { duration: 8_000 }
+        );
+        return;
+      }
       setIncomingRescueCard(card);
       toast.success(`Tin nhắn khẩn từ ${card.guardian_alias}: ${card.message_vi}`, {
         duration: 12_000,
       });
       void speak(card.tts_script_vi || card.message_vi, { force: true });
     },
-    onEscalationAck: (ack) => toast.success(ack.message_vi),
-    onEscalationFallback: (fb) => toast.info(fb.message_vi),
+    onEscalationAck: (ack) => {
+      receiveEscalationAck(ack);
+      toast.success(ack.message_vi);
+    },
+    onEscalationFallback: (fb) => {
+      receiveEscalationFallback(fb);
+      toast.info(fb.message_vi);
+    },
   });
 
   const navItems = [

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from datetime import datetime
 
 import httpx
 
@@ -110,3 +111,21 @@ async def test_rescue_card_escalation_must_belong_to_guardians_borrower(
         headers=_auth(token_a),
     )
     assert r2.status_code == 404
+
+
+async def test_s2_ec45_replayed_rescue_card_keeps_original_sent_at(
+    client: httpx.AsyncClient, services: RealtimeServices, fake_clock: FakeClock
+) -> None:
+    """S2-EC45: thẻ phát lại sau khi người vay mất mạng lâu giữ nguyên ``sent_at`` gốc, để client
+    (web + Android) nhận ra thẻ cũ > 45 phút và KHÔNG đọc to giữa đêm."""
+    _, token = await pair_guardian(client, fake_clock)
+    r = await client.post(CARD, json={"card_type": "CALL_ME_NOW"}, headers=_auth(token))
+    assert r.status_code == 202 and r.json()["queued"] is True
+    original = datetime.fromisoformat(r.json()["sent_at"])
+    fake_clock.advance(2 * 3600)
+    b_ws, b_task = await open_socket(services, await borrower_ticket(client, fake_clock, DEVICE_A))
+    frame = await b_ws.wait_for("EVENT_RESCUE_CARD")
+    replayed = datetime.fromisoformat(frame["sent_at"])
+    assert replayed == original
+    assert (fake_clock.now() - replayed).total_seconds() > 45 * 60
+    await close_socket(b_ws, b_task)

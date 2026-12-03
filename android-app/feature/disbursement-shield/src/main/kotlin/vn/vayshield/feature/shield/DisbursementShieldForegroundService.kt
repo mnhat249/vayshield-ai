@@ -292,6 +292,10 @@ class DisbursementShieldForegroundService : Service() {
             putExtra(InterceptionActivity.EXTRA_FLAG_SECURE, enableFlagSecure)
             putExtra(InterceptionActivity.EXTRA_SCREEN_SHARE, sensors.mediaProjectionActive)
             putExtra(
+                InterceptionActivity.EXTRA_AUDIO_CALL_STATE,
+                ShieldRealtimeProtocol.AudioCallState.from(sensors.audioMode.name, sensors.msSinceCallEnd).name,
+            )
+            putExtra(
                 InterceptionActivity.EXTRA_REASON_VI,
                 if (sensors.mediaProjectionActive) {
                     "Phát hiện mở App Ngân hàng khi đang chia sẻ màn hình ngay sau lúc nhận tiền vay!"

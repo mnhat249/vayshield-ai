@@ -11,7 +11,8 @@ import { GuardianWorkbench } from "@/features/guardian/guardian-workbench";
 function GuardianInner() {
   const params = useSearchParams();
   const initialCode = params.get("code") ?? "";
-  return <GuardianWorkbench initialCode={initialCode} />;
+  const pushEscalationId = params.get("esc");
+  return <GuardianWorkbench initialCode={initialCode} pushEscalationId={pushEscalationId} />;
 }
 
 export default function GuardianPage() {

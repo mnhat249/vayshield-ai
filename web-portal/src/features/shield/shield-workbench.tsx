@@ -10,10 +10,12 @@ import {
   initFamilyPairing,
   type BorrowerAuthOptions,
 } from "@/lib/api-client";
+import { EscalationTimeline } from "@/components/craft/escalation-timeline";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useEscalationStore } from "@/stores/useEscalationStore";
 import { useVayShieldStore } from "@/stores/useVayShieldStore";
 
 /** Khiên 24h: bật bảo vệ sau giải ngân và mời người thân (không lộ số tiền vay). */
@@ -29,6 +31,9 @@ export function ShieldWorkbench() {
   const setLinkedGuardian = useVayShieldStore((s) => s.setLinkedGuardian);
   const setConsents = useVayShieldStore((s) => s.setConsents);
   const openInterception = useVayShieldStore((s) => s.openInterception);
+  const latestEscalation = useEscalationStore((s) =>
+    s.latestId ? s.records[s.latestId] : undefined
+  );
 
   const auth: BorrowerAuthOptions = { dailyWageVnd, consents };
 
@@ -214,6 +219,10 @@ export function ShieldWorkbench() {
           </Button>
         </div>
       </section>
+
+      {latestEscalation && (
+        <EscalationTimeline record={latestEscalation} title="Báo động gần nhất tới người thân" />
+      )}
 
       <section id="family" className="space-y-6 rounded-lg border bg-card p-4 sm:p-6">
         <div className="space-y-1">
