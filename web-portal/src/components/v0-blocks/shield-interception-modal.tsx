@@ -200,7 +200,9 @@ export function ShieldInterceptionModal({
         );
       }
     } catch (err) {
-      if (err instanceof ApiClientError && err.status === 403 && sandboxMode) {
+      if (err instanceof ApiClientError &&
+        (err.status === 401 || err.status === 403) &&
+        sandboxMode) {
         setEscalatedInfo(
           "Phiên Dùng thử (Sandbox) chặn gửi tin nhắn thật để tránh làm phiền số điện thoại thật. Hãy tắt Sandbox và ghép đôi 2 tab trình duyệt để kiểm thử báo động 2 chiều thật!"
         );
