@@ -5,7 +5,7 @@
 <title>VayShield AI — Hướng dẫn sử dụng cho Ban giám khảo</title>
 <!--
   Mẫu tờ A4 (1 trang). Các ô {{...}} được điền bởi build-a4.mjs:
-    node submission-docs/a4/build-a4.mjs --web https://xxx.vercel.app --code ABCD-EFGH-JKLM-NPQR [--team "Tên đội"] [--contact "email/sđt"]
+    node submission-docs/a4/build-a4.mjs --web https://xxx.vercel.app --code ABCD-EFGH-JKLM-NPQR --vip <SANDBOX_VIP_CODE> [--team "Tên đội"] [--contact "email/sđt"]
   Hoặc sửa tay file này, mở bằng Chrome -> In -> Lưu dưới dạng PDF (khổ A4, lề mặc định, bật "Đồ hoạ nền").
 -->
 <style>
@@ -55,6 +55,7 @@
   <table>
     <tr><td>Link sản phẩm</td><td><span class="url">{{WEB_URL}}</span></td></tr>
     <tr><td>Kịch bản chấm nhanh</td><td><span class="url">{{WEB_URL}}/demo</span></td></tr>
+    <tr><td>VIP link</td><td><span class="url">{{VIP_URL}}</span><br>Làn giám khảo <b>JUDGE_VIP</b>: hạn mức AI riêng, không xếp hàng chung (nên dùng link này).</td></tr>
     <tr><td>Tài khoản dùng thử</td><td>Phần Người vay và Người thân <b>không cần đăng nhập</b> (chế độ <b>Dùng thử</b> — dữ liệu giả lập, an toàn).</td></tr>
     <tr><td>Bàn làm việc ngân hàng</td><td>Mã giám khảo: <span class="code">{{JUDGE_CODE}}</span><br>
       hoặc mở thẳng: <span class="url">{{WEB_URL}}/workspace#judge={{JUDGE_CODE}}</span></td></tr>

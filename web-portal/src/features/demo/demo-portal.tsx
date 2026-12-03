@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { ShieldInterceptionModal } from "@/components/v0-blocks/shield-interception-modal";
 import { useVietnameseVoice } from "@/hooks/useVietnameseVoice";
 import { createSandboxSession, simulateSandboxEvent } from "@/lib/api-client";
+import { captureVipCodeFromUrl } from "@/lib/vip-code";
 import { useVayShieldStore } from "@/stores/useVayShieldStore";
 
 /** Cổng trình diễn cho giám khảo (/demo), tách khỏi thanh tiêu đề của người dân. */
@@ -20,6 +21,7 @@ export function DemoPortal() {
   const setHsmState = useVayShieldStore((s) => s.setHsmState);
   const openInterception = useVayShieldStore((s) => s.openInterception);
   const shieldSessionId = useVayShieldStore((s) => s.shieldSessionId);
+  const sandboxTier = useVayShieldStore((s) => s.sandboxTier);
 
   const [busyStep, setBusyStep] = useState<string | null>(null);
   const [doneSteps, setDoneSteps] = useState({ s1: false, s2: false, s3: false });
@@ -28,7 +30,8 @@ export function DemoPortal() {
 
   const ensureSandbox = async (): Promise<string> => {
     if (sandboxToken) return sandboxToken;
-    const res = await createSandboxSession(null);
+    // Link giám khảo /demo?vip=<mã> (hoặc /?vip=) → làn JUDGE_VIP; không có mã → PUBLIC
+    const res = await createSandboxSession(captureVipCodeFromUrl());
     activateSandbox({
       token: res.sandbox_session_token,
       namespace: res.sandbox_namespace,
@@ -142,7 +145,14 @@ export function DemoPortal() {
         </Link>
 
         <header className="space-y-3">
-          <Badge variant="caution">Sandbox — dữ liệu giả lập</Badge>
+          <div className="flex flex-wrap gap-2">
+            <Badge variant="caution">Sandbox — dữ liệu giả lập</Badge>
+            {sandboxTier ? (
+              <Badge variant={sandboxTier === "JUDGE_VIP" ? "safe" : "outline"}>
+                Làn {sandboxTier}
+              </Badge>
+            ) : null}
+          </div>
           <h1 className="type-display text-foreground">Kịch bản trình diễn 3 bước</h1>
           <p className="max-w-prose text-base text-muted-foreground">
             Mỗi bước chạy trên môi trường thử, tách biệt với dữ liệu thật của người dùng.

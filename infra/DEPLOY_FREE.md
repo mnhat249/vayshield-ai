@@ -9,7 +9,7 @@ Thời gian làm: khoảng 45–60 phút. Mọi bước bấm trên web do ngư�
 | Backend FastAPI | Render Free Web Service (`render.yaml` ở gốc repo) | `https://<tên>.onrender.com` |
 | PostgreSQL 16 + pgvector | Neon Free | chuỗi kết nối |
 | Redis | Upstash Free | `rediss://...` |
-| AI | Gemini API key (Google AI Studio, free) | `GEMINI_API_KEYS` |
+| AI | Gemini API key (Google AI Studio, free) | `GEMINI_API_KEYS` (+ `GEMINI_VIP_KEYS` cho giám khảo) |
 | Chống ngủ | cron-job.org | ping `/healthz` 10 phút/lần |
 
 Chọn **cùng khu vực Singapore** cho Render, Neon (AWS ap-southeast-1) và Upstash (ap-southeast-1) để độ trễ thấp.
@@ -24,7 +24,11 @@ Lưu kết quả vào trình quản lý mật khẩu của đội (KHÔNG commit
 `KMS_MASTER_KEK`, `ED25519_POLICY_PRIVATE_KEY`, `PEPPER_B2B_PHONE`, `PEPPER_MULE_ACCOUNT`, `JWT_OPS_SECRET`,
 `JUDGE_OPS_QUICK_LOGIN_CODE` (mã in lên tờ A4 cho giám khảo) và `DB_APP_PASSWORD`.
 
+Sinh thêm `SANDBOX_VIP_CODE` (mã `?vip=` in lên tờ A4, mở làn Sandbox `JUDGE_VIP`): `openssl rand -hex 8`
+(chỉ chữ/số để link không bị mã hoá sai; KHÔNG dùng `-base64` vì `+ / =` phá URL).
+
 Lấy thêm 1–3 key Gemini tại Google AI Studio (mỗi thành viên tạo 1 key để tăng hạn mức free).
+Nên dành riêng 1 key cho `GEMINI_VIP_KEYS` để giám khảo không dùng chung hạn mức với người thử công khai.
 
 ## Bước 1. Database — Neon
 1. Đăng ký neon.tech → **Create project**: Postgres 16, Region **AWS Asia Pacific (Singapore)**.
@@ -71,6 +75,8 @@ Copy URL dạng `rediss://default:<pw>@xxx.upstash.io:6379` → đây là **REDI
    - `DATABASE_URL` (Bước 1.5), `REDIS_URL` (Bước 2)
    - 6 khoá ở Bước 0 (không cần `DB_APP_PASSWORD` ở đây)
    - `GEMINI_API_KEYS` = các key cách nhau dấu phẩy
+   - `GEMINI_VIP_KEYS` = key riêng cho giám khảo (có thể để trống → dùng chung pool trên)
+   - `SANDBOX_VIP_CODE` = mã VIP ở Bước 0 (trống = không có làn `JUDGE_VIP`)
    - `CORS_ORIGINS` = tạm điền `https://vayshield.vercel.app` (sửa lại ở Bước 5 nếu Vercel cho tên khác)
    - `APP_PUBLIC_BASE_URL` = `https://vayshield-api.onrender.com` (đúng tên Render cấp)
 3. **Apply**. Chờ build xong (5–10 phút), mở `https://<tên>.onrender.com/healthz`:
@@ -96,10 +102,12 @@ Neon Free có giới hạn giờ compute mỗi tháng: ngoài thời gian chấm
 Mở bằng cửa sổ ẩn danh, trên cả máy tính và điện thoại (4G, không dùng wifi đội):
 - [ ] `/` → bấm một hợp đồng mẫu → ra kết quả APR/cảnh báo
 - [ ] `/demo` → chạy đủ 3 bước kịch bản
+- [ ] `/demo?vip=<SANDBOX_VIP_CODE>` → thanh địa chỉ tự xoá `?vip=`; bấm **Chạy kịch bản lừa đảo** → huy hiệu **Làn JUDGE_VIP**
+  (thấy **Làn PUBLIC** = sai mã hoặc Render chưa có `SANDBOX_VIP_CODE`)
 - [ ] `/sandbox-split` hiển thị 3 góc nhìn
 - [ ] `/workspace#judge=<JUDGE_OPS_QUICK_LOGIN_CODE>` → vào được bàn làm việc Fraud Ops
 - [ ] `/developers` mở được tài liệu API
-- [ ] Gõ đúng như trên tờ A4 in ra (thử gõ tay mã giám khảo)
+- [ ] Gõ đúng như trên tờ A4 in ra (thử gõ tay mã giám khảo và VIP link)
 Rồi chạy `gitleaks detect` trước khi nén `.zip` nộp bài.
 
 ## Sự cố thường gặp

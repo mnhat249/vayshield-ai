@@ -12,6 +12,10 @@ describe("resolveHomeRedirect", () => {
     const query = BORROWER_EMBED_SRC.split("?")[1];
     expect(resolveHomeRedirect(p(query))).toBeNull();
   });
+  it("link giám khảo /?vip=<mã> → /demo (mã được cất + xoá khỏi URL ở trang chủ)", () => {
+    expect(resolveHomeRedirect(p("vip=abc"))).toBe("/demo");
+    expect(resolveHomeRedirect(p("vip="))).toBeNull();
+  });
   it("giữ tương thích ?tab=shield", () => {
     expect(resolveHomeRedirect(p("tab=shield"))).toBe("/shield");
   });

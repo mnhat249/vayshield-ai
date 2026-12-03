@@ -5,6 +5,7 @@ import "@fontsource/be-vietnam-pro/600.css";
 import "@fontsource/be-vietnam-pro/700.css";
 import "@fontsource-variable/jetbrains-mono";
 import { Toaster } from "@/components/ui/sonner";
+import { VipCodeCapture } from "@/features/demo/vip-code-capture";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -39,6 +40,7 @@ export default function RootLayout({
         >
           Chuyển thẳng tới nội dung chính
         </a>
+        <VipCodeCapture />
         {children}
         <Toaster
           position="top-center"

@@ -49,6 +49,13 @@ services:
       # Danh sách key Gemini (Google AI Studio, free), phân tách dấu phẩy.
       - key: GEMINI_API_KEYS
         sync: false
+      # Pool key Gemini RIÊNG cho giám khảo (làn JUDGE_VIP). Trống = JUDGE_VIP dùng chung pool công cộng.
+      - key: GEMINI_VIP_KEYS
+        sync: false
+      # Mã `?vip=` in trên tờ A4 (`build-a4.mjs --vip`). Chỉ chữ/số, vd `openssl rand -hex 8`.
+      # Trống = không có phiên JUDGE_VIP (mọi phiên Sandbox là PUBLIC).
+      - key: SANDBOX_VIP_CODE
+        sync: false
       # https://<tên-project>.vercel.app (không có dấu / cuối, không dùng "*").
       - key: CORS_ORIGINS
         sync: false
