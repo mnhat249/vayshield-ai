@@ -47,6 +47,30 @@ object ApkGuardEvaluator {
         "com.huawei.appmarket",
     )
 
+    /**
+     * Kho ứng dụng / công cụ chuyển máy của hãng điện thoại phổ biến tại Việt Nam. Ngân hàng thật
+     * phát hành qua các kho này, nên gói chính chủ CHƯA xác minh chữ ký mà cài từ đây không bị gọi
+     * là giả mạo (chỉ `UNKNOWN_LOW_RISK`, không thông báo).
+     *
+     * CẦN KIỂM LẠI TRÊN MÁY THẬT: các tên gói installer dưới đây lấy theo hiểu biết hiện có, chưa đối
+     * chiếu `getInstallSourceInfo().installingPackageName` trên từng dòng máy Xiaomi/Oppo/Realme/
+     * Vivo/Honor/Amazon/Samsung Smart Switch.
+     *
+     * Chỉ dùng cho nhánh `OfficialMatch.Unverified`; heuristic "cài ngoài CH Play" của gói lạ vẫn
+     * dựa trên [OFFICIAL_STORES] như trước.
+     */
+    private val OEM_STORES = setOf(
+        "com.xiaomi.mipicks", // Xiaomi GetApps
+        "com.xiaomi.market",
+        "com.heytap.market", // Oppo / Realme / OnePlus App Market
+        "com.oppo.market",
+        "com.vivo.appstore", // Vivo V-Appstore
+        "com.bbk.appstore",
+        "com.hihonor.appmarket", // Honor AppGallery
+        "com.amazon.venezia", // Amazon Appstore
+        "com.sec.android.easyMover", // Samsung Smart Switch (khôi phục app khi chuyển máy)
+    )
+
     private val PREDATORY_PERMISSIONS = setOf(
         "android.permission.READ_CONTACTS",
         "android.permission.READ_CALL_LOG",
@@ -156,11 +180,25 @@ object ApkGuardEvaluator {
                 hotline = match.entity.hotline,
             )
             is OfficialMatch.Unverified -> {
-                // Chưa có chữ ký thật để đối chiếu. Bản phát hành chính chủ đi qua cửa hàng ứng dụng
-                // (hoặc là app hệ thống do hãng cài sẵn); mang tên gói ngân hàng mà cài ngoài store
-                // = dấu hiệu đóng gói lại → coi là giả mạo, không chờ tổ hợp quyền.
-                if (isSideloaded && !isSystemApp) {
-                    return result(
+                // Chưa có chữ ký thật để đối chiếu. Bản phát hành chính chủ đi qua kho ứng dụng (CH Play,
+                // kho của hãng, Smart Switch) hoặc là app hệ thống do hãng cài sẵn → chỉ "chưa xác minh",
+                // không thông báo. Cài từ nơi khác (Zalo/Messenger, trình duyệt, trình quản lý tệp,
+                // package installer, installer null) = dấu hiệu đóng gói lại → giả mạo.
+                val fromKnownStore = installerPackage != null &&
+                    (installerPackage in OFFICIAL_STORES || installerPackage in OEM_STORES)
+                // Không chạy tiếp heuristic nhãn/quyền: nhãn trùng thương hiệu của chính gói là bình
+                // thường, và app tài chính thật hay xin Danh bạ — tránh báo động oan khi danh bạ chưa có
+                // chữ ký (cùng kết quả UNKNOWN_LOW_RISK như backend cho ca đã biết gói, chưa có chữ ký).
+                return if (fromKnownStore || isSystemApp) {
+                    result(
+                        verdict = ApkVerdict.UNKNOWN_LOW_RISK,
+                        reasons = listOf(
+                            "Chưa có chữ ký chính thức để đối chiếu; chưa thể xác nhận đây là ứng dụng thật của " +
+                                "${match.entity.shortName}.",
+                        ),
+                    )
+                } else {
+                    result(
                         verdict = ApkVerdict.LOOKALIKE_SPOOF,
                         reasons = listOf(
                             "Ứng dụng mang tên gói của ${match.entity.shortName} nhưng được cài ngoài cửa hàng " +
@@ -173,24 +211,14 @@ object ApkGuardEvaluator {
                         hotline = match.entity.hotline,
                     )
                 }
-                reasons.add(
-                    "Chưa có chữ ký chính thức để đối chiếu; chưa thể xác nhận đây là ứng dụng thật của " +
-                        "${match.entity.shortName}.",
-                )
             }
             OfficialMatch.NotListed -> Unit
         }
 
+        // Từ đây chỉ còn gói KHÔNG có trong danh bạ (NotListed).
         val normalizedLabel = appLabel.lowercase()
-        // Gói Unverified (cài từ store hoặc app hệ thống) mang đúng tên gói chính chủ: nhãn trùng thương
-        // hiệu của chính nó là bình thường, không gọi là "nhái" (tránh báo động oan app ngân hàng thật
-        // khi danh bạ chưa có chữ ký). Nó vẫn đi qua heuristic nguồn cài + tổ hợp quyền bên dưới.
-        val spoofTarget = if (match is OfficialMatch.Unverified) {
-            null
-        } else {
-            directory.entities.firstOrNull { entity ->
-                entity.brandTokens.any { token -> normalizedLabel.contains(token) }
-            }
+        val spoofTarget = directory.entities.firstOrNull { entity ->
+            entity.brandTokens.any { token -> normalizedLabel.contains(token) }
         }
         val looksLikeLoan = LOAN_KEYWORDS.any { normalizedLabel.contains(it) || packageName.lowercase().contains(it) }
         val hasContactTrap = "android.permission.READ_CONTACTS" in dangerousPermissions &&

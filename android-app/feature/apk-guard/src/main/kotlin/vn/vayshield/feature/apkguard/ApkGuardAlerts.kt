@@ -93,6 +93,8 @@ internal object ApkGuardAlerts {
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .build()
+        // stop() có thể chạy trong lúc dựng thông báo (receiver/worker khác luồng) → kiểm lại ngay trước khi đăng.
+        if (!ApkInstallMonitor.isEnabled) return
         // Thiếu POST_NOTIFICATIONS (API 33+) thì hệ thống bỏ qua lặng lẽ; xin quyền là việc của :app (T05).
         runCatching { nm.notify(notificationId, notif) }
     }

@@ -7,7 +7,16 @@ import java.security.MessageDigest
  *
  * Bất biến File 1 (Cryptographic Package Provenance): "chính chủ" = tên gói **và** chữ ký số
  * SHA-256 cùng khớp danh bạ. Tên gói không độc quyền khi APK được cài ngoài CH Play, nên khớp
- * tên mà lệch chữ ký = bản đóng gói lại giả mạo (khớp ngữ nghĩa backend `audit_pipeline/apk.py`).
+ * tên mà lệch chữ ký = bản đóng gói lại giả mạo.
+ *
+ * So với backend `backend/app/services/audit_pipeline/apk.py`:
+ * - GIỐNG: khớp tên + chữ ký → OFFICIAL_LICENSED; khớp tên + lệch chữ ký → LOOKALIKE_SPOOF.
+ * - LỆCH CÓ CHỦ ĐÍCH (Unverified = gói đã biết nhưng danh bạ chưa có chữ ký): backend
+ *   (`apk.py:189-194`, cùng nhánh `owner is not None` ngay sau) luôn trả UNKNOWN_LOW_RISK / AMBER
+ *   bất kể nguồn cài. Android chỉ trả
+ *   UNKNOWN_LOW_RISK khi cài từ kho ứng dụng (CH Play/kho hãng/Smart Switch) hoặc là app hệ thống;
+ *   cài từ nguồn khác (Zalo, trình duyệt, trình quản lý tệp, installer null) → LOOKALIKE_SPOOF, vì
+ *   thiết bị biết nguồn cài và thông báo phải bật ngay. Backend chưa đồng bộ — người duyệt quyết.
  */
 
 /** Một ứng dụng chính chủ trong danh bạ NHNN. [signingCertSha256] rỗng = chưa trích chữ ký thật. */
