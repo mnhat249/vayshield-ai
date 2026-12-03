@@ -267,6 +267,23 @@ export function buildShuffledShieldChoices(sessionId: string): ShieldChoiceItem[
   return items;
 }
 
+/**
+ * 429 khi đăng ký thiết bị (POST /api/v1/devices/register): backend giới hạn số thiết bị MỚI
+ * theo mạng (IP) mỗi giờ — nhiều máy chung Wi-Fi/4G (CGNAT) có thể chạm hạn mức dù người dùng
+ * không làm gì sai. Nói đúng sự thật, trung tính, chỉ cách làm tiếp (B14) — KHÔNG "thao tác quá nhanh".
+ */
+export function deviceRegistrationRateLimitedMessage(retryAfterSeconds?: number | null): string {
+  const base = "Mạng bạn đang dùng có nhiều thiết bị mới đăng ký cùng lúc nên hệ thống tạm giới hạn.";
+  const howToContinue =
+    "Bạn vẫn có thể làm tiếp ngay bằng cách đổi sang mạng khác (ví dụ tắt Wi-Fi, dùng 4G), dữ liệu của bạn vẫn còn nguyên.";
+  if (retryAfterSeconds == null || !Number.isFinite(retryAfterSeconds) || retryAfterSeconds <= 0) {
+    return `${base} ${howToContinue} Hoặc thử lại sau ít phút.`;
+  }
+  const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60));
+  const wait = minutes >= 60 ? `khoảng ${Math.ceil(minutes / 60)} giờ` : `khoảng ${minutes} phút`;
+  return `${base} ${howToContinue} Hoặc thử lại sau ${wait}.`;
+}
+
 export function friendlyErrorMessage(code?: string, serverMessage?: string): string {
   if (serverMessage && serverMessage.trim().length > 0) return serverMessage;
   switch (code) {

@@ -1,0 +1,30 @@
+{
+  "generated_by": "backend/app/services/audit_pipeline/registration.py::verify_proof_of_work",
+  "how": "cd backend && uv run python <script>: khóa P-256 tất định (derive_private_key(seed)), duyệt nonce 0,1,2,... đến nghiệm ĐẦU TIÊN được verify_proof_of_work chấp nhận. Web phải tìm ra đúng nonce này = input hash khớp byte-for-byte.",
+  "cases": [
+    {
+      "spki_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEpUdvEJITBnnakAiA/YX33HcWZx21lA4CcZ8VUbULCLzgaZXtFSXdn0/AmCDp4WmaufRtISDZrrB2boigEBOvLw==",
+      "timestamp": 1764720000,
+      "difficulty_bits": 8,
+      "first_valid_nonce": "6"
+    },
+    {
+      "spki_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEpUdvEJITBnnakAiA/YX33HcWZx21lA4CcZ8VUbULCLzgaZXtFSXdn0/AmCDp4WmaufRtISDZrrB2boigEBOvLw==",
+      "timestamp": 1764720000,
+      "difficulty_bits": 12,
+      "first_valid_nonce": "9595"
+    },
+    {
+      "spki_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEXjYOuLCgd/OUgsD/7XbNrtgS22SpwKItoNmVNgWFgBFp9uVvCeU2YJWEL42+wxJjVKpCiYS3DTYyO78kR4mzFw==",
+      "timestamp": 1700000123,
+      "difficulty_bits": 16,
+      "first_valid_nonce": "23586"
+    },
+    {
+      "spki_b64": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEjlM7b6C/e0YluzBmfAH7YH75+LioD+9bMAYocDGHsqNz6x294DMYNm0Gn4Om9ZAAU8c2M8sEGyHFXhqGwfQAtA==",
+      "timestamp": 9,
+      "difficulty_bits": 10,
+      "first_valid_nonce": "652"
+    }
+  ]
+}

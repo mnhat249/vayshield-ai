@@ -74,35 +74,338 @@ export function countLeadingZeroBits(digest: Uint8Array): number {
   return bits;
 }
 
-/**
- * Giải Hashcash PoW nhẹ (tùy chọn cho POST /api/v1/devices/register).
- * Nếu máy quá chậm quá ngân sách thời gian (maxMs), trả về null để dùng hạn mức thường,
- * không bao giờ làm đơ giao diện người mới.
- */
-export async function solveProofOfWork(
-  spkiB64: string,
-  difficultyBits = 18,
-  maxMs = 900
-): Promise<ProofOfWorkSolution | null> {
-  if (difficultyBits <= 0) {
-    return { timestamp: Math.floor(Date.now() / 1000), nonce: "0" };
-  }
-  const timestamp = Math.floor(Date.now() / 1000);
-  const prefix = `${spkiB64}:${timestamp}:`;
-  const encoder = new TextEncoder();
-  const started = performance.now();
+// ---------------------------------------------------------------------------
+// Proof-of-Work Hashcash cho POST /api/v1/devices/register (B14).
+// Input hash khớp byte-for-byte backend/app/services/audit_pipeline/registration.py:
+//   sha256(f"{spki_b64}:{timestamp}:{nonce}".encode()) có ≥ difficulty_bits bit 0 đầu.
+// Vòng giải dùng SHA-256 THUẦN đồng bộ (không await từng hash) + "midstate" của tiền tố cố định
+// → mỗi nonce chỉ tốn 1–2 lần nén thay vì 1 Promise WebCrypto; chạy trong Web Worker
+// (`pow.worker.ts`), fallback main-thread chia lát nhỏ khi không có Worker.
+// ---------------------------------------------------------------------------
 
-  for (let nonce = 0; nonce < 500_000; nonce += 1) {
-    if (nonce > 0 && nonce % 256 === 0 && performance.now() - started > maxMs) {
-      return null;
+const SHA256_K = new Int32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+const SHA256_IV = [
+  0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+];
+
+/** Hàm nén SHA-256 trên 1 khối 64 byte (FIPS 180-4), cập nhật `state` tại chỗ. */
+function sha256Compress(state: Int32Array, block: Uint8Array, offset: number, w: Int32Array): void {
+  for (let i = 0; i < 16; i += 1) {
+    const j = offset + i * 4;
+    w[i] = (block[j] << 24) | (block[j + 1] << 16) | (block[j + 2] << 8) | block[j + 3];
+  }
+  for (let i = 16; i < 64; i += 1) {
+    const x = w[i - 15];
+    const y = w[i - 2];
+    const s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+    const s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+    w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+  }
+  let a = state[0];
+  let b = state[1];
+  let c = state[2];
+  let d = state[3];
+  let e = state[4];
+  let f = state[5];
+  let g = state[6];
+  let h = state[7];
+  for (let i = 0; i < 64; i += 1) {
+    const bigS1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+    const ch = (e & f) ^ (~e & g);
+    const t1 = (h + bigS1 + ch + SHA256_K[i] + w[i]) | 0;
+    const bigS0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+    const maj = (a & b) ^ (a & c) ^ (b & c);
+    const t2 = (bigS0 + maj) | 0;
+    h = g;
+    g = f;
+    f = e;
+    e = (d + t1) | 0;
+    d = c;
+    c = b;
+    b = a;
+    a = (t1 + t2) | 0;
+  }
+  state[0] = (state[0] + a) | 0;
+  state[1] = (state[1] + b) | 0;
+  state[2] = (state[2] + c) | 0;
+  state[3] = (state[3] + d) | 0;
+  state[4] = (state[4] + e) | 0;
+  state[5] = (state[5] + f) | 0;
+  state[6] = (state[6] + g) | 0;
+  state[7] = (state[7] + h) | 0;
+}
+
+/** Ghi độ dài thông điệp (bit, big-endian 64-bit) vào 8 byte cuối khối đệm kết thúc tại `end`. */
+function writeBitLength(buf: Uint8Array, end: number, byteLength: number): void {
+  const hi = Math.floor(byteLength / 0x20000000); // (byteLength * 8) / 2^32
+  const lo = (byteLength * 8) >>> 0;
+  buf[end - 8] = (hi >>> 24) & 0xff;
+  buf[end - 7] = (hi >>> 16) & 0xff;
+  buf[end - 6] = (hi >>> 8) & 0xff;
+  buf[end - 5] = hi & 0xff;
+  buf[end - 4] = (lo >>> 24) & 0xff;
+  buf[end - 3] = (lo >>> 16) & 0xff;
+  buf[end - 2] = (lo >>> 8) & 0xff;
+  buf[end - 1] = lo & 0xff;
+}
+
+/** SHA-256 thuần đồng bộ (dùng cho PoW trong worker + test parity với WebCrypto). */
+export function sha256Sync(data: Uint8Array): Uint8Array {
+  const padded = new Uint8Array(Math.ceil((data.length + 9) / 64) * 64);
+  padded.set(data);
+  padded[data.length] = 0x80;
+  writeBitLength(padded, padded.length, data.length);
+  const state = Int32Array.from(SHA256_IV);
+  const w = new Int32Array(64);
+  for (let off = 0; off < padded.length; off += 64) {
+    sha256Compress(state, padded, off, w);
+  }
+  const out = new Uint8Array(32);
+  for (let i = 0; i < 8; i += 1) {
+    out[i * 4] = (state[i] >>> 24) & 0xff;
+    out[i * 4 + 1] = (state[i] >>> 16) & 0xff;
+    out[i * 4 + 2] = (state[i] >>> 8) & 0xff;
+    out[i * 4 + 3] = state[i] & 0xff;
+  }
+  return out;
+}
+
+function leadingZeroBitsOfState(state: Int32Array): number {
+  let bits = 0;
+  for (let i = 0; i < 8; i += 1) {
+    const v = state[i];
+    if (v === 0) {
+      bits += 32;
+      continue;
     }
-    const candidate = encoder.encode(`${prefix}${nonce}`);
-    const digest = await sha256Bytes(candidate);
-    if (countLeadingZeroBits(digest) >= difficultyBits) {
-      return { timestamp, nonce: String(nonce) };
+    return bits + Math.clz32(v);
+  }
+  return bits;
+}
+
+/** Chuỗi đúng như backend băm: `${spki_b64}:${timestamp}:${nonce}`. */
+export function proofOfWorkInput(spkiB64: string, timestamp: number, nonce: string): string {
+  return `${spkiB64}:${timestamp}:${nonce}`;
+}
+
+/** Kiểm 1 nghiệm theo đúng thuật toán verify của backend (đủ bit 0 đầu, nonce 1..64 ký tự). */
+export function isValidProofOfWork(
+  spkiB64: string,
+  timestamp: number,
+  nonce: string,
+  difficultyBits: number
+): boolean {
+  if (nonce.length < 1 || nonce.length > 64) return false;
+  const digest = sha256Sync(new TextEncoder().encode(proofOfWorkInput(spkiB64, timestamp, nonce)));
+  return countLeadingZeroBits(digest) >= difficultyBits;
+}
+
+/**
+ * Hàm THUẦN (không I/O, không await) dùng chung giữa Web Worker và fallback main-thread:
+ * duyệt nonce thập phân `startNonce .. startNonce+count-1`, trả nonce ĐẦU TIÊN đạt độ khó hoặc null.
+ */
+export function searchProofOfWork(
+  spkiB64: string,
+  timestamp: number,
+  difficultyBits: number,
+  startNonce: number,
+  count: number
+): string | null {
+  if (difficultyBits <= 0) return String(startNonce);
+  const prefix = new TextEncoder().encode(proofOfWorkInput(spkiB64, timestamp, ""));
+  const w = new Int32Array(64);
+  // Midstate: nén trước các khối 64 byte đầy đủ của tiền tố cố định (SPKI ~124 ký tự).
+  const midstate = Int32Array.from(SHA256_IV);
+  const fullBlocks = Math.floor(prefix.length / 64);
+  for (let b = 0; b < fullBlocks; b += 1) {
+    sha256Compress(midstate, prefix, b * 64, w);
+  }
+  const remainder = prefix.subarray(fullBlocks * 64);
+  const tail = new Uint8Array(128);
+  tail.set(remainder);
+  const state = new Int32Array(8);
+  const end = startNonce + count;
+
+  for (let nonce = startNonce; nonce < end; nonce += 1) {
+    const digits = String(nonce);
+    let pos = remainder.length;
+    for (let i = 0; i < digits.length; i += 1) {
+      tail[pos] = digits.charCodeAt(i);
+      pos += 1;
     }
+    tail[pos] = 0x80;
+    pos += 1;
+    const tailLen = pos + 8 <= 64 ? 64 : 128;
+    tail.fill(0, pos, tailLen - 8);
+    writeBitLength(tail, tailLen, prefix.length + digits.length);
+    state.set(midstate);
+    sha256Compress(state, tail, 0, w);
+    if (tailLen === 128) sha256Compress(state, tail, 64, w);
+    if (leadingZeroBitsOfState(state) >= difficultyBits) return digits;
   }
   return null;
+}
+
+/** Thông điệp main thread → `pow.worker.ts`. */
+export interface PowWorkerRequest {
+  spkiB64: string;
+  timestamp: number;
+  difficultyBits: number;
+}
+
+/** Thông điệp `pow.worker.ts` → main thread. */
+export type PowWorkerResponse =
+  | { type: "solved"; nonce: string }
+  | { type: "exhausted" }
+  | { type: "invalid" };
+
+/** Trần số nonce thử (2^30 ≫ 2^18 trung bình) — nonce ≤ 10 chữ số, hợp lệ max_length=64 của backend. */
+export const POW_MAX_NONCE = 2 ** 30;
+/** Lát main-thread: vài ms/lát rồi nhường event loop để UI không đơ. */
+const POW_MAIN_THREAD_CHUNK = 4096;
+
+export function isPowWorkerRequest(value: unknown): value is PowWorkerRequest {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.spkiB64 === "string" &&
+    v.spkiB64.length > 0 &&
+    typeof v.timestamp === "number" &&
+    Number.isInteger(v.timestamp) &&
+    v.timestamp >= 0 &&
+    typeof v.difficultyBits === "number" &&
+    Number.isInteger(v.difficultyBits) &&
+    v.difficultyBits >= 0 &&
+    v.difficultyBits <= 256
+  );
+}
+
+/** Xử lý 1 yêu cầu trong worker (thuần, test được không cần Worker thật). */
+export function handlePowWorkerRequest(data: unknown): PowWorkerResponse {
+  if (!isPowWorkerRequest(data)) return { type: "invalid" };
+  const nonce = searchProofOfWork(data.spkiB64, data.timestamp, data.difficultyBits, 0, POW_MAX_NONCE);
+  return nonce === null ? { type: "exhausted" } : { type: "solved", nonce };
+}
+
+function yieldToEventLoop(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+async function solveOnMainThread(
+  spkiB64: string,
+  timestamp: number,
+  difficultyBits: number,
+  maxMs: number,
+  signal: AbortSignal | undefined
+): Promise<ProofOfWorkSolution | null> {
+  const deadline = Date.now() + maxMs;
+  for (let start = 0; start < POW_MAX_NONCE; start += POW_MAIN_THREAD_CHUNK) {
+    if (signal?.aborted || Date.now() > deadline) return null;
+    const nonce = searchProofOfWork(spkiB64, timestamp, difficultyBits, start, POW_MAIN_THREAD_CHUNK);
+    if (nonce !== null) return { timestamp, nonce };
+    await yieldToEventLoop();
+  }
+  return null;
+}
+
+function readSolvedNonce(data: unknown): string | null {
+  if (typeof data !== "object" || data === null) return null;
+  const v = data as Record<string, unknown>;
+  return v.type === "solved" && typeof v.nonce === "string" ? v.nonce : null;
+}
+
+function solveInWorker(
+  worker: Worker,
+  spkiB64: string,
+  timestamp: number,
+  difficultyBits: number,
+  maxMs: number,
+  signal: AbortSignal | undefined
+): Promise<ProofOfWorkSolution | null> {
+  if (signal?.aborted) {
+    worker.terminate();
+    return Promise.resolve(null);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    // finish chỉ được gọi bất đồng bộ (sau postMessage / hết giờ / abort) → timer đã khởi tạo.
+    const timer = setTimeout(() => finish(null), maxMs);
+    const onAbort = (): void => finish(null);
+    function finish(result: ProofOfWorkSolution | null): void {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      worker.onmessage = null;
+      worker.onerror = null;
+      worker.onmessageerror = null;
+      worker.terminate();
+      resolve(result);
+    }
+
+    worker.onmessage = (ev: MessageEvent<unknown>) => {
+      const nonce = readSolvedNonce(ev.data);
+      // Kiểm lại 1 hash trên main thread: nghiệm hỏng → null (hạn mức thường) thay vì bị 400.
+      if (nonce !== null && isValidProofOfWork(spkiB64, timestamp, nonce, difficultyBits)) {
+        finish({ timestamp, nonce });
+        return;
+      }
+      finish(null);
+    };
+    worker.onerror = (ev: ErrorEvent) => {
+      ev.preventDefault?.();
+      finish(null);
+    };
+    worker.onmessageerror = () => finish(null);
+    signal?.addEventListener("abort", onAbort);
+    const request: PowWorkerRequest = { spkiB64, timestamp, difficultyBits };
+    worker.postMessage(request);
+  });
+}
+
+/**
+ * Tạo Web Worker chạy `pow.worker.ts`. Do api-client.ts cung cấp (chứa `import.meta.url` cho bundler) —
+ * file này KHÔNG dùng `import.meta` vì e2e Playwright nạp nó trong Node CommonJS.
+ */
+export type PowWorkerFactory = () => Worker;
+
+/**
+ * Giải Hashcash PoW (tùy chọn cho POST /api/v1/devices/register) KHÔNG chặn UI:
+ * - Có `Worker` + `createWorker` → giải trong `pow.worker.ts`; lỗi/timeout/huỷ → null.
+ * - Không có `Worker`/factory (hoặc trình duyệt chặn tạo worker) → fallback main-thread chia lát nhỏ.
+ * Hết ngân sách `maxMs` → null (client gửi `proof_of_work: null`, dùng hạn mức thường).
+ */
+export function solveProofOfWork(
+  spkiB64: string,
+  difficultyBits = 18,
+  maxMs = 20_000,
+  options?: { signal?: AbortSignal; createWorker?: PowWorkerFactory }
+): Promise<ProofOfWorkSolution | null> {
+  const timestamp = Math.floor(Date.now() / 1000);
+  if (difficultyBits <= 0) {
+    return Promise.resolve({ timestamp, nonce: "0" });
+  }
+  const signal = options?.signal;
+  if (typeof Worker === "undefined" || !options?.createWorker) {
+    return solveOnMainThread(spkiB64, timestamp, difficultyBits, maxMs, signal);
+  }
+  let worker: Worker;
+  try {
+    worker = options.createWorker();
+  } catch {
+    return solveOnMainThread(spkiB64, timestamp, difficultyBits, maxMs, signal);
+  }
+  return solveInWorker(worker, spkiB64, timestamp, difficultyBits, maxMs, signal);
 }
 
 function openKeyDb(): Promise<IDBDatabase | null> {
@@ -168,6 +471,7 @@ async function writeStoredIdentity(identity: StoredDeviceIdentity): Promise<void
 
 export async function clearStoredDeviceIdentity(): Promise<void> {
   memoryIdentity = null;
+  pendingKeyCreation = null;
   const db = await openKeyDb();
   if (!db) return;
   await new Promise<void>((resolve) => {
@@ -182,7 +486,23 @@ export async function clearStoredDeviceIdentity(): Promise<void> {
   });
 }
 
-export async function getOrCreateDeviceKeyPair(): Promise<StoredDeviceIdentity> {
+// Dùng chung 1 lần tạo khóa cho mọi lời gọi đồng thời (giải PoW sớm + đăng ký song song) —
+// nếu mỗi lời gọi tự sinh khóa, device_id có thể bị lưu kèm khóa KHÁC khóa đã đăng ký → mọi chữ ký 401.
+let pendingKeyCreation: Promise<StoredDeviceIdentity> | null = null;
+
+export function getOrCreateDeviceKeyPair(): Promise<StoredDeviceIdentity> {
+  if (memoryIdentity) return Promise.resolve(memoryIdentity);
+  if (pendingKeyCreation) return pendingKeyCreation;
+  const creation = loadOrCreateDeviceKeyPair();
+  pendingKeyCreation = creation;
+  const clear = (): void => {
+    if (pendingKeyCreation === creation) pendingKeyCreation = null;
+  };
+  creation.then(clear, clear);
+  return creation;
+}
+
+async function loadOrCreateDeviceKeyPair(): Promise<StoredDeviceIdentity> {
   const existing = await readStoredIdentity();
   if (existing) return existing;
 
@@ -202,8 +522,15 @@ export async function getOrCreateDeviceKeyPair(): Promise<StoredDeviceIdentity> 
   return identity;
 }
 
-export async function saveRegisteredDeviceId(deviceId: string): Promise<StoredDeviceIdentity> {
-  const current = await getOrCreateDeviceKeyPair();
+/**
+ * Lưu `device_id` backend cấp. Truyền `registeredIdentity` = đúng khóa vừa gửi lên register
+ * để không bao giờ gắn device_id với một khóa khác.
+ */
+export async function saveRegisteredDeviceId(
+  deviceId: string,
+  registeredIdentity?: StoredDeviceIdentity
+): Promise<StoredDeviceIdentity> {
+  const current = registeredIdentity ?? (await getOrCreateDeviceKeyPair());
   const updated: StoredDeviceIdentity = {
     ...current,
     deviceId,
