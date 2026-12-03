@@ -252,7 +252,8 @@ async def run_mule_experiment(
     *,
     station3: Station3 = station3_blocks,
 ) -> MuleOutcome:
-    """Ablation 3: 20 STK mồi tuổi 0h (chưa có trong blacklist tĩnh).
+    """Ablation 3: ``n_accounts`` STK mồi tuổi 0h (mặc định 20; ``--quick`` = số kịch bản SCAM),
+    chưa có trong blacklist tĩnh.
 
     Ca 1 (review T17 R2 - không tautology): mỗi STK đi với 1 kịch bản SCAM riêng biệt của
     ``VS-Coercion-120``; Trạm 3 (``station3``, mặc định ``classify_response`` thật) được CHẤM THEO
@@ -267,8 +268,8 @@ async def run_mule_experiment(
         BlindIndexer.from_settings(settings),
         EnvelopeCipher(bytes(range(32))),
     )
-    # Danh sách đen tĩnh (mô phỏng SIMO/nTrust): chỉ chứa STK đã biết từ trước; 20 STK mồi mới
-    # (tuổi 0 giờ) chưa có trong đó THEO THIẾT KẾ thí nghiệm (0/20 là minh hoạ, không phải phép đo).
+    # Danh sách đen tĩnh (mô phỏng SIMO/nTrust): chỉ chứa STK đã biết từ trước; các STK mồi mới
+    # (tuổi 0 giờ) chưa có trong đó THEO THIẾT KẾ thí nghiệm (0/N là minh hoạ, không phải phép đo).
     static_blacklist = {f"0000900{i:06d}" for i in range(500)}
     accounts = [f"00007{i:08d}" for i in range(n_accounts)]
     static = sum(a in static_blacklist for a in accounts)
@@ -316,7 +317,7 @@ def ablation3(out: MuleOutcome) -> list[Metric]:
     ds = "Ablation3"
     shared = (
         "cung classifier + cung du lieu voi VS-Coercion-120 nen KHONG doc lap voi Scam Recall; "
-        "20 STK moi (tuoi 0h) la TONG HOP"
+        f"{out.total} STK moi (tuoi 0h) la TONG HOP"
     )
     se, re_ = out.station_evaluated, out.routine_evaluated
     return [

@@ -355,6 +355,11 @@ def test_ablation3_quick_pairs_accounts_one_to_one_with_scam_cases() -> None:
     assert out.graph_flagged_case2 == n_scam
     names = [m.name for m in ablations.ablation3(out)]
     assert f"Static blacklist: bat duoc / {n_scam}" in names
+    station_notes = [m.note for m in ablations.ablation3(out) if "Tram 3" in m.name]
+    assert len(station_notes) == 2
+    for note in station_notes:
+        assert f"{n_scam} STK moi (tuoi 0h)" in note
+        assert f"{ablations.N_MULE_ACCOUNTS} STK" not in note
 
 
 def test_limitations_numbers_come_from_this_run() -> None:
