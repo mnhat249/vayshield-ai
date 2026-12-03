@@ -3,11 +3,11 @@
 Plan: [`../phase2-sessions.md`](../phase2-sessions.md) · Cập nhật %: `node .claude/scripts/progress.js phase2-sessions --write`
 
 <!-- progress:start -->
-**Tổng tiến độ: 6.8%** `[█░░░░░░░░░░░░░░░░░░░]` — merged 1/11 task · cập nhật 2026-12-03
+**Tổng tiến độ: 9.4%** `[██░░░░░░░░░░░░░░░░░░]` — merged 1/11 task · cập nhật 2026-12-03
 
 | Wave | Tiến độ | | Mốc | Tiến độ |
 |---|---|---|---|---|
-| W1 | 38% | | S1 | 31% |
+| W1 | 52% | | S1 | 43% |
 | W2 | 0% | | S2 | 0% |
 | W3 | 0% | | S3 | 0% |
 | W4 | 0% | | S4 | 0% |
@@ -24,7 +24,7 @@ Cột **Mốc** = session (S1..S6). Dòng T20/T30/T40/T50/T60 là khung session,
 |----|----|------|------|-----|-----------|---------:|-----------|--------|--------|--------|----------|---------|
 | T01 | WP2-07 | Android CI xanh (lint QueryAllPackages) | 1 | S1 | – | 4 | merged | main e9783f1 | Android CI main xanh (e9783f1) | người làm trực tiếp trên main | 2026-12-03 | tools:ignore + lý do; Play cần Permissions Declaration |
 | T02 | WP2-04 | Web Push thật cho /guardian | 1 | S1 | – | 4 | running | task/phase2-sessions/T02 | pass sau sửa @65bef6a (92✓, 39 test push; open-redirect 2 lớp, orchestrator thử thêm 7 biến thể đều cùng origin) | changes(1/2): nút bật push sau ghép đôi là giả; VAPID key cũ; 422 allowlist khoá mã → đang sửa | 2026-12-03 | sw.js chưa được register |
-| T03 | WP1-11 | Benchmark trung thực (nợ review T17) | 1 | S1 | – | 4 | running | task/phase2-sessions/T03 | pass (21✓, ruff sạch, results full+quick tái lập từng byte, không nới SLA, 0 khoá API) | changes(0/2): test R1/R2 không bắt mutation (bỏ cảnh báo oracle; đọc nhãn) → đang sửa | 2026-12-03 | Không gọi Gemini thật |
+| T03 | WP1-11 | Benchmark trung thực (nợ review T17) | 1 | S1 | – | 4 | reviewed | task/phase2-sessions/T03 | approve vòng 2 (10 mutation đều đỏ; tái lập từng byte); 1 nit "20 STK" đang sửa | changes(0/2): test R1/R2 không bắt mutation (bỏ cảnh báo oracle; đọc nhãn) → đang sửa | 2026-12-03 | Không gọi Gemini thật |
 | T04 | WP1-12 | Nợ review T20/T21 + CI lint infra | 1 | S1 | – | 3 | running | task/phase2-sessions/T04 | pass @0485d06 (3261✓+, infra 32✓, 0/300k dương tính giả; hide_input_in_errors: đã thử không lộ đuôi bí mật; lookalike Cyrillic/Greek) | approve (0/0; 4 minor đang sửa trước merge: dương tính giả từ tự nhiên, preflight thiếu biến, gộp luật 1 module, log SĐT) | 2026-12-03 | |
 | T05 | WP2-10 | Smoke full-stack tìm lỗi runtime → BUGS.md | 1 | S1 | – | 3 | running | task/phase2-sessions/T05 | – | – | 2026-12-03 | Chỉ tìm, không sửa |
 | T06 | – | Sửa lỗi từ BUGS.md (tách a/b/c) | 2 | S1 | T02,T05 | 4 | pending | task/phase2-sessions/T06 | – | – | 2026-12-03 | |
@@ -53,3 +53,4 @@ Cột **Mốc** = session (S1..S6). Dòng T20/T30/T40/T50/T60 là khung session,
 | 2026-12-03 | /review-branch T04: approve (0/0), 3320✓. 2 minor có thể chặn khởi động production (guard khớp 'replacement'/'LocalDevice…'; preflight không kiểm SANDBOX_VIP_CODE/JUDGE_OPS…/VAPID/SMS/EMAIL) → sửa trước merge + gộp luật vào backend/app/core/devonly_rules.py |
 | 2026-12-03 | T03 sửa vòng 2 @ 42d201b: 26✓; orchestrator chạy lại mutation đọc nhãn → 8 đỏ (trước: 0). Minor 3–7 xong (giới hạn đo sinh từ metric, banner live, quick 15/15, no_network autouse, SLA > 0.93). → re-review |
 | 2026-12-03 | T02 sửa vòng 2 @ ec1d2a3: bỏ subscribe giả sau ghép đôi (cờ push-sent theo linkId), đổi VAPID key → subscribe lại, allowlist 5 host + retry 422 với null, timeout 8s, EC-UX05. Orchestrator: vitest 109✓, tsc ✓ → re-review |
+| 2026-12-03 | Re-review T03: APPROVE. Reviewer chạy 10 mutation (bỏ cảnh báo, đọc nhãn, bỏ n_failed, số cứng, bỏ mẫu lỗi…) đều làm test đỏ. Nit note '20 STK' ở quick → đang sửa |
