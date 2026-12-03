@@ -28,6 +28,7 @@ dependencies {
     implementation(project(":core:hsm-engine"))
     implementation(project(":core:zero-otp-gate"))
     implementation(project(":data:vault-network"))
+    testImplementation(libs.junit4)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.android)

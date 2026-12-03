@@ -31,7 +31,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import vn.vayshield.core.hsm.BayesianRiskKernel
 import vn.vayshield.core.hsm.HsmEvent
-import vn.vayshield.core.hsm.HsmTransitionTable
 import vn.vayshield.core.hsm.MultiFiberSupervisor
 
 /**
@@ -57,7 +56,10 @@ class DisbursementShieldForegroundService : Service() {
     @Volatile
     private var lastCallActiveMonotonicMs: Long? = null
 
-    private var bankOpenCount15m: Int = 0
+    private val bankReturns = BankReturnCounter()
+    private val bankOpens = SlidingWindowCounter(
+        BANK_OPEN_WINDOW_MS,
+    ) { SystemClock.elapsedRealtime() }
     private var lastInterceptMonotonicMs: Long = 0L
     private var shieldExpiresMonotonicMs: Long = 0L
     private var enableFlagSecure: Boolean = true
@@ -95,22 +97,76 @@ class DisbursementShieldForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_DISARM) {
+            ShieldController.clearExpiry(this)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         enableFlagSecure = intent?.getBooleanExtra(EXTRA_FLAG_SECURE, true) ?: true
+        // Intent null (hệ thống tự khởi động lại service STICKY) → source null → xử lý như RESTORE.
+        val source = intent?.getStringExtra(EXTRA_SOURCE)
         val nowMs = SystemClock.elapsedRealtime()
-        shieldExpiresMonotonicMs = nowMs + HsmTransitionTable.SHIELD_DEFAULT_MS
+        val nowEpochMs = System.currentTimeMillis()
+        val expiresEpochMs = resolveExpiry(source, ShieldController.expiresAtEpochMs(this), nowEpochMs)
+        if (expiresEpochMs == null) {
+            // Hết hạn/không có hạn: không tạo hạn mới. Vẫn phải startForeground trước khi dừng
+            // để không vi phạm hợp đồng startForegroundService.
+            ShieldController.clearExpiry(this)
+            if (intent != null) {
+                // Do startForegroundService: bắt buộc startForeground trước khi dừng.
+                runCatching { startShieldForeground() }
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            }
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (source != null && source != ShieldSource.RESTORE) {
+            ShieldController.writeExpiry(this, expiresEpochMs)
+        }
+        shieldExpiresMonotonicMs = nowMs + (expiresEpochMs - nowEpochMs)
 
-        supervisor.applyEvent(
-            fiberKey = "default",
-            sessionId = sessionId,
-            event = HsmEvent.E4_HIGH_CONF_DISBURSEMENT_NOTIF,
-            nowMonotonicMs = nowMs,
-            newEvidence = BayesianRiskKernel.Evidence(
-                kind = BayesianRiskKernel.EvidenceKind.DISBURSEMENT,
-                atMonotonicMs = nowMs,
-                eventId = "disb-$nowMs",
-            ),
+        // Lần bật đầu/khôi phục phải có đúng 1 bằng chứng để khiên chặn được; 'Gia hạn' khi bằng
+        // chứng còn hiệu lực thì chỉ kéo dài hạn.
+        val hasActiveEvidence = BayesianRiskKernel.disbursementActive(
+            supervisor.allFibers().flatMap { it.evidence },
+            nowMs,
         )
+        if (shouldAddDisbursementEvidence(source, hasActiveEvidence)) {
+            // Fiber S4 từ chối E4 (không có cặp (S4,E4)) nên mỗi bằng chứng đi vào fiber mới ở S0.
+            val key = disbursementFiberKey(source, intent?.getStringExtra(EXTRA_DEDUPE_HASH), nowMs)
+            val atMs = evidenceAtMonotonic(source, nowMs, nowEpochMs, expiresEpochMs)
+            // Bị từ chối (vd. cùng hash thông báo) thì không nạp thêm, không coi là đã nạp.
+            supervisor.applyEvent(
+                fiberKey = key,
+                sessionId = sessionId,
+                event = HsmEvent.E4_HIGH_CONF_DISBURSEMENT_NOTIF,
+                nowMonotonicMs = atMs,
+                newEvidence = BayesianRiskKernel.Evidence(
+                    kind = BayesianRiskKernel.EvidenceKind.DISBURSEMENT,
+                    atMonotonicMs = atMs,
+                    eventId = key,
+                ),
+            )
+        }
 
+        if (intent == null) {
+            // Hệ thống khởi động lại service: không vào được foreground thì dừng hẳn.
+            if (runCatching { startShieldForeground() }.isFailure) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+        } else {
+            startShieldForeground()
+        }
+
+        if (screenInteractive) {
+            startAdaptiveTicker()
+        }
+        return START_STICKY
+    }
+
+    private fun startShieldForeground() {
         val notif = buildOngoingNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
@@ -121,11 +177,6 @@ class DisbursementShieldForegroundService : Service() {
         } else {
             startForeground(NOTIFICATION_ID_SHIELD, notif)
         }
-
-        if (screenInteractive) {
-            startAdaptiveTicker()
-        }
-        return START_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -152,7 +203,12 @@ class DisbursementShieldForegroundService : Service() {
                     sensors.msSinceCallEnd != null ||
                     sensors.mediaProjectionActive
 
-                val fgPackage = detectForegroundPackage(windowMs = 2_500L)
+                val resumes = detectResumeEvents(windowMs = 2_500L)
+                // Đếm lần QUAY LẠI app ngân hàng (đổi gói), không đếm chuyển màn hình trong app.
+                for ((pkg, ts) in resumes) {
+                    if (bankReturns.onResumed(pkg, pkg in BANKING_WALLET_PACKAGES, ts)) bankOpens.record()
+                }
+                val fgPackage = resumes.lastOrNull()?.first
                 if (fgPackage != null && fgPackage in BANKING_WALLET_PACKAGES) {
                     handleBankingAppForeground(nowMs, sensors)
                 }
@@ -187,7 +243,7 @@ class DisbursementShieldForegroundService : Service() {
             audioMode = audioMode,
             msSinceCallEnd = msSinceEnd,
             mediaProjectionActive = projectionActive,
-            bankOpenCount15m = bankOpenCount15m,
+            bankOpenCount15m = bankOpens.count(),
         )
     }
 
@@ -199,22 +255,23 @@ class DisbursementShieldForegroundService : Service() {
         }
     }
 
-    private fun detectForegroundPackage(windowMs: Long): String? {
-        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
+    /** Mọi sự kiện RESUMED (package, timeStamp) trong cửa sổ, theo thứ tự thời gian. */
+    private fun detectResumeEvents(windowMs: Long): List<Pair<String, Long>> {
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return emptyList()
         val end = System.currentTimeMillis()
-        val events = runCatching { usm.queryEvents(end - windowMs, end) }.getOrNull() ?: return null
+        val events = runCatching { usm.queryEvents(end - windowMs, end) }.getOrNull() ?: return emptyList()
         val evt = UsageEvents.Event()
-        var latestPkg: String? = null
+        val out = ArrayList<Pair<String, Long>>()
         while (events.hasNextEvent()) {
             events.getNextEvent(evt)
             @Suppress("DEPRECATION")
             if (evt.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
                 evt.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
             ) {
-                latestPkg = evt.packageName
+                out.add(evt.packageName to evt.timeStamp)
             }
         }
-        return latestPkg
+        return out
     }
 
     private fun handleBankingAppForeground(
@@ -222,8 +279,7 @@ class DisbursementShieldForegroundService : Service() {
         sensors: BayesianRiskKernel.SensorContext,
     ) {
         if (nowMs - lastInterceptMonotonicMs < INTERCEPT_DEBOUNCE_MS) return
-        bankOpenCount15m += 1
-        val eval = supervisor.evaluateDeviceRisk(nowMs, sensors.copy(bankOpenCount15m = bankOpenCount15m))
+        val eval = supervisor.evaluateDeviceRisk(nowMs, sensors.copy(bankOpenCount15m = bankOpens.count()))
         if (eval.tier == BayesianRiskKernel.RiskTier.RED_HARD_INTERCEPTION) {
             lastInterceptMonotonicMs = nowMs
             launchInterceptionAlert(sensors)
@@ -278,12 +334,22 @@ class DisbursementShieldForegroundService : Service() {
     private fun buildOngoingNotification(): Notification {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         ensureChannels(nm)
+        val disarmIntent = Intent(this, DisbursementShieldForegroundService::class.java).apply {
+            action = ACTION_DISARM
+        }
+        val disarmPi = PendingIntent.getService(
+            this,
+            REQ_CODE_DISARM,
+            disarmIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
         return NotificationCompat.Builder(this, CHANNEL_SHIELD)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentTitle("Khiên Bảo Vệ 24h VayShield: ĐANG BẬT")
             .setContentText("Đang trông chừng giúp bạn sau khi nhận tiền vay. Không lưu mã OTP.")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tắt khiên", disarmPi)
             .build()
     }
 
@@ -304,6 +370,14 @@ class DisbursementShieldForegroundService : Service() {
         private const val NOTIFICATION_ID_SHIELD = 3001
         private const val NOTIFICATION_ID_INTERCEPT = 3002
         private const val REQ_CODE_INTERCEPT = 3100
+        private const val REQ_CODE_DISARM = 3101
+        private const val BANK_OPEN_WINDOW_MS = 15L * 60L * 1000L
+        private const val ACTION_DISARM = "vn.vayshield.feature.shield.ACTION_DISARM"
+        private const val EXTRA_SOURCE = "extra_source"
+        const val SOURCE_MANUAL = ShieldSource.MANUAL
+        const val SOURCE_CONTRACT_AUDIT = ShieldSource.CONTRACT_AUDIT
+        const val SOURCE_RESTORE = ShieldSource.RESTORE
+        const val SOURCE_DISBURSEMENT_NOTIFICATION = ShieldSource.DISBURSEMENT_NOTIFICATION
         private const val CHANNEL_SHIELD = "vayshield_shield_24h"
         private const val CHANNEL_INTERCEPT = "vayshield_intercept_alarm"
         private const val EXTRA_AMOUNT_BUCKET = "extra_amount_bucket"
@@ -318,11 +392,13 @@ class DisbursementShieldForegroundService : Service() {
             amountBucketTier: String = "TIER_10M_30M",
             notifDedupeHash: String? = null,
             enableFlagSecure: Boolean = true,
+            source: String = SOURCE_MANUAL,
         ) {
             val intent = Intent(context, DisbursementShieldForegroundService::class.java).apply {
                 putExtra(EXTRA_AMOUNT_BUCKET, amountBucketTier)
                 putExtra(EXTRA_DEDUPE_HASH, notifDedupeHash)
                 putExtra(EXTRA_FLAG_SECURE, enableFlagSecure)
+                putExtra(EXTRA_SOURCE, source)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)

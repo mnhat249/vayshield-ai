@@ -35,6 +35,7 @@ class ZeroOtpNotificationGateService : NotificationListenerService() {
                 context = applicationContext,
                 amountBucketTier = outcome.amountBucketTier?.name ?: "TIER_10M_30M",
                 notifDedupeHash = outcome.notifDedupeHash,
+                source = DisbursementShieldForegroundService.SOURCE_DISBURSEMENT_NOTIFICATION,
             )
         }
     }
