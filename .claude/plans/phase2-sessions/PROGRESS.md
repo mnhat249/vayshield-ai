@@ -3,11 +3,11 @@
 Plan: [`../phase2-sessions.md`](../phase2-sessions.md) · Cập nhật %: `node .claude/scripts/progress.js phase2-sessions --write`
 
 <!-- progress:start -->
-**Tổng tiến độ: 10.3%** `[██░░░░░░░░░░░░░░░░░░]` — merged 1/11 task · cập nhật 2026-12-03
+**Tổng tiến độ: 8.3%** `[██░░░░░░░░░░░░░░░░░░]` — merged 1/11 task · cập nhật 2026-12-03
 
 | Wave | Tiến độ | | Mốc | Tiến độ |
 |---|---|---|---|---|
-| W1 | 57% | | S1 | 47% |
+| W1 | 46% | | S1 | 38% |
 | W2 | 0% | | S2 | 0% |
 | W3 | 0% | | S3 | 0% |
 | W4 | 0% | | S4 | 0% |
@@ -23,7 +23,7 @@ Cột **Mốc** = session (S1..S6). Dòng T20/T30/T40/T50/T60 là khung session,
 | ID | WP | Task | Wave | Mốc | Phụ thuộc | Trọng số | Trạng thái | Branch | Verify | Review | Cập nhật | Ghi chú |
 |----|----|------|------|-----|-----------|---------:|-----------|--------|--------|--------|----------|---------|
 | T01 | WP2-07 | Android CI xanh (lint QueryAllPackages) | 1 | S1 | – | 4 | merged | main e9783f1 | Android CI main xanh (e9783f1) | người làm trực tiếp trên main | 2026-12-03 | tools:ignore + lý do; Play cần Permissions Declaration |
-| T02 | WP2-04 | Web Push thật cho /guardian | 1 | S1 | – | 4 | verified | task/phase2-sessions/T02 | pass sau sửa @65bef6a (92✓, 39 test push; open-redirect 2 lớp, orchestrator thử thêm 7 biến thể đều cùng origin) | – | 2026-12-03 | sw.js chưa được register |
+| T02 | WP2-04 | Web Push thật cho /guardian | 1 | S1 | – | 4 | running | task/phase2-sessions/T02 | pass sau sửa @65bef6a (92✓, 39 test push; open-redirect 2 lớp, orchestrator thử thêm 7 biến thể đều cùng origin) | changes(1/2): nút bật push sau ghép đôi là giả; VAPID key cũ; 422 allowlist khoá mã → đang sửa | 2026-12-03 | sw.js chưa được register |
 | T03 | WP1-11 | Benchmark trung thực (nợ review T17) | 1 | S1 | – | 4 | running | task/phase2-sessions/T03 | pass (21✓, ruff sạch, results full+quick tái lập từng byte, không nới SLA, 0 khoá API) | changes(0/2): test R1/R2 không bắt mutation (bỏ cảnh báo oracle; đọc nhãn) → đang sửa | 2026-12-03 | Không gọi Gemini thật |
 | T04 | WP1-12 | Nợ review T20/T21 + CI lint infra | 1 | S1 | – | 3 | verified | task/phase2-sessions/T04 | pass @0485d06 (3261✓+, infra 32✓, 0/300k dương tính giả; hide_input_in_errors: đã thử không lộ đuôi bí mật; lookalike Cyrillic/Greek) | – | 2026-12-03 | |
 | T05 | WP2-10 | Smoke full-stack tìm lỗi runtime → BUGS.md | 1 | S1 | – | 3 | running | task/phase2-sessions/T05 | – | – | 2026-12-03 | Chỉ tìm, không sửa |
@@ -49,3 +49,4 @@ Cột **Mốc** = session (S1..S6). Dòng T20/T30/T40/T50/T60 là khung session,
 | 2026-12-03 | T02 sửa open redirect @ 65bef6a (8 test đỏ trước → xanh, test chạy sw.js thật trong node:vm, biên độ dài contract). Verify lại PASS → /review-branch T02 (opus) |
 | 2026-12-03 | T04 sửa @ 0485d06: hide_input_in_errors (test 13 field × 4 vị trí, đỏ 39 → xanh) + bảng confusable. Orchestrator thử lại: không lộ. → /review-branch T04 (opus) |
 | 2026-12-03 | /review-branch T03: changes(0/2). Reviewer chạy mutation: xoá cảnh báo oracle LIVE và thay Trạm 3 bằng đọc nhãn — test vẫn xanh. + minor: LIMITATIONS số cứng, live/ thiếu banner, quick 15 vs 20 STK. Gửi lại agent T03 |
+| 2026-12-03 | /review-branch T02: changes(1/2). Blocker: bật push ở màn đã ghép đôi không gửi backend (contract không có endpoint cập nhật) mà UI báo đã bật. Major: subscription VAPID key cũ; endpoint ngoài allowlist 5 host → 422 tính là đoán sai → khoá mã (orchestrator xác minh senders.py/pairing.py). Sửa nhầm EC-UX15→EC-UX05 trong prompt/plan + bài học CLAUDE.md §10. Gửi lại agent T02 |

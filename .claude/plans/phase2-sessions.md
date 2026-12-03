@@ -73,7 +73,7 @@ work_packages: [WP1-08, WP1-09, WP1-11, WP1-12, WP2-02, WP2-04, WP2-07, WP2-08, 
 - **branch:** `task/phase2-sessions/T02`
 - **owns:** như bảng.
 - **reads:** `contracts/openapi.yaml` (field `webpush_subscription`, luồng ghép đôi family), `contracts/ws-protocol.json` (`PushPayload`), `backend/app/services/realtime/senders.py`, File 4 §4.2(C), File 5 Prompt 3.
-- **spec:** WP2-04; edge cases `EC-UX15` (hướng dẫn iOS Add-to-Home-Screen), `S2-EC44`, `S2-EC45`.
+- **spec:** WP2-04; edge cases `EC-UX05` (hướng dẫn iOS Add-to-Home-Screen), `S2-EC44`, `S2-EC45`.
 - **Yêu cầu:** đăng ký `sw.js` khi vào `/guardian`; xin quyền thông báo **sau một hành động người dùng** (không bật popup ngay khi tải); `pushManager.subscribe` bằng VAPID public key lấy từ nơi hợp đồng quy định; gửi subscription theo đúng tên field trong contract; iOS Safari không ở chế độ standalone → hiện hướng dẫn thêm vào màn hình chính thay vì xin quyền; `notificationclick` mở đúng `open_path`. Zero-Amount: payload push không chứa số tiền.
 - **DoD:** vitest mới cho `lib/push.ts` (đã hỗ trợ / chưa hỗ trợ / bị từ chối / iOS không standalone / payload không có số tiền); `tsc`, `lint`, `vitest`, `next build` PASS. Nếu contract thiếu chỗ lấy VAPID key → dừng, ghi "Cần quyết định".
 
