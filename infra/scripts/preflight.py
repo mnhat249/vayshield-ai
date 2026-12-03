@@ -117,12 +117,28 @@ def check(env: dict[str, str]) -> list[str]:
     return errors
 
 
+USAGE = "usage: preflight.py <env-file>   (exit 0 = sạch, 1 = có lỗi, 2 = sai tham số/file)"
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
+    if len(args) == 1 and args[0] in ("-h", "--help"):
+        print(USAGE)
+        return 0
     if len(args) != 1:
-        print("usage: preflight.py <env-file>")
+        print(USAGE)
         return 2
-    errors = check(parse_env(Path(args[0]).read_text(encoding="utf-8")))
+    path = Path(args[0])
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        print(f"preflight: không tìm thấy file {path}")
+        return 2
+    except (OSError, UnicodeDecodeError) as exc:
+        # Chỉ in tên lớp lỗi, KHÔNG in nội dung file (có thể chứa bí mật).
+        print(f"preflight: không đọc được {path} ({type(exc).__name__})")
+        return 2
+    errors = check(parse_env(text))
     for err in errors:
         print(f"FAIL {err}")
     print(f"preflight: {len(errors)} loi")
