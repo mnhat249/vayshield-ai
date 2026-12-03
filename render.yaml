@@ -1,0 +1,69 @@
+# Render Blueprint — backend FastAPI gói FREE (hướng dẫn đầy đủ: infra/DEPLOY_FREE.md).
+# Render đọc file này khi bấm New -> Blueprint -> chọn repo. Biến `sync: false` = Render hỏi giá trị
+# lúc tạo (dán từ `python infra/scripts/gen_secrets.py`, Neon, Upstash). KHÔNG ghi secret thật vào file này.
+services:
+  - type: web
+    name: vayshield-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /healthz
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - backend/**
+    envVars:
+      - key: APP_ENV
+        value: production
+      # postgresql+asyncpg://vayshield_app:${DB_APP_PASSWORD}@<host Neon KHÔNG có "-pooler">/neondb?ssl=require
+      # Dùng `ssl=require`, KHÔNG dùng `sslmode=require&channel_binding=...` (asyncpg qua SQLAlchemy không nhận).
+      - key: DATABASE_URL
+        sync: false
+      # rediss://default:<pw>@<host>.upstash.io:6379
+      - key: REDIS_URL
+        sync: false
+      # Upstash qua TLS chậm hơn Redis nội bộ: mặc định 80ms dễ báo degraded.
+      - key: REDIS_SOCKET_TIMEOUT_MS
+        value: "500"
+      # Neon free giới hạn kết nối: pool nhỏ là đủ cho 1 instance.
+      - key: DB_POOL_SIZE
+        value: "5"
+      - key: DB_MAX_OVERFLOW
+        value: "5"
+      - key: DB_STATEMENT_TIMEOUT_MS
+        value: "8000"
+      - key: KMS_MASTER_KEK
+        sync: false
+      - key: ED25519_POLICY_PRIVATE_KEY
+        sync: false
+      - key: PEPPER_B2B_PHONE
+        sync: false
+      - key: PEPPER_MULE_ACCOUNT
+        sync: false
+      - key: JWT_OPS_SECRET
+        sync: false
+      - key: JUDGE_OPS_QUICK_LOGIN_CODE
+        sync: false
+      # Danh sách key Gemini (Google AI Studio, free), phân tách dấu phẩy.
+      - key: GEMINI_API_KEYS
+        sync: false
+      # https://<tên-project>.vercel.app (không có dấu / cuối, không dùng "*").
+      - key: CORS_ORIGINS
+        sync: false
+      - key: APP_PUBLIC_BASE_URL
+        sync: false
+      # Render không công bố dải IP proxy nội bộ. Để mặc định 127.0.0.1 thì mọi giám khảo gom về
+      # 1 IP proxy => dùng chung SANDBOX_MAX_SESSIONS_PER_IP_PER_HOUR (30) và tự khoá nhau.
+      # Đánh đổi có chủ đích cho bản demo free: "*" cho IP đúng với người dùng thường, nhưng kẻ cố ý
+      # có thể giả X-Forwarded-For để né rate-limit theo IP. Trần ngân sách toàn cục
+      # (SANDBOX_DAILY_BUDGET_USD, GEMINI_DAILY_BUDGET_USD) vẫn chặn chi phí. Preflight VPS vẫn cấm "*".
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+      - key: TTS_PROVIDER
+        value: edge
+      - key: SMS_PROVIDER
+        value: fake
+      - key: EMAIL_PROVIDER
+        value: fake

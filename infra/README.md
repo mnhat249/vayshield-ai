@@ -14,6 +14,8 @@ Chỉ là cấu hình. Không file nào ở đây tự deploy; deploy/push image
 | `scripts/secret_scan.py` | Quét secret dự phòng khi chưa có gitleaks |
 | `ci/release-image.yml.sample` | Mẫu workflow build `linux/amd64` (KHÔNG push) |
 | `env.sample` | Mẫu biến môi trường (giá trị giả) |
+| `../render.yaml` + `DEPLOY_FREE.md` | Deploy MIỄN PHÍ có link nộp bài: Vercel + Render + Neon + Upstash |
+| `scripts/gen_secrets.py` | Sinh bộ khoá ngẫu nhiên qua được preflight + guard production |
 
 ## Health / readiness
 `GET /healthz` luôn trả 200; `status` là `ok` hoặc `degraded` (DB/Redis hỏng, hoặc registry nhà cho vay /

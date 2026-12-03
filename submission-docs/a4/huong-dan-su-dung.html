@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>VayShield AI — Hướng dẫn sử dụng cho Ban giám khảo</title>
+<!--
+  Mẫu tờ A4 (1 trang). Các ô {{...}} được điền bởi build-a4.mjs:
+    node submission-docs/a4/build-a4.mjs --web https://xxx.vercel.app --code ABCD-EFGH-JKLM-NPQR [--team "Tên đội"] [--contact "email/sđt"]
+  Hoặc sửa tay file này, mở bằng Chrome -> In -> Lưu dưới dạng PDF (khổ A4, lề mặc định, bật "Đồ hoạ nền").
+-->
+<style>
+  @page { size: A4; margin: 12mm 14mm; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Be Vietnam Pro", "Segoe UI", "Helvetica Neue", Arial, "Liberation Sans", "DejaVu Sans", sans-serif;
+    font-size: 10.2pt; line-height: 1.42; color: #1a1d23;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  header { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2.5px solid #0f5132; padding-bottom: 6px; }
+  h1 { margin: 0; font-size: 20pt; color: #0f5132; letter-spacing: -0.3px; }
+  .tag { margin: 2px 0 0; font-size: 10pt; color: #444; }
+  .team { text-align: right; font-size: 9pt; color: #555; }
+  h2 { font-size: 11.5pt; color: #0f5132; margin: 11px 0 4px; }
+  .access { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; margin-top: 9px;
+            background: #eef7f1; border: 1.5px solid #0f5132; border-radius: 8px; padding: 9px 12px; }
+  .access table { border-collapse: collapse; width: 100%; }
+  .access td { padding: 2px 0; vertical-align: top; }
+  .access td:first-child { width: 37mm; font-weight: 600; color: #333; }
+  .url { font-family: "JetBrains Mono", "DejaVu Sans Mono", Consolas, monospace; font-weight: 700; font-size: 10.5pt; color: #0b3d91; word-break: break-all; }
+  .code { font-family: "JetBrains Mono", "DejaVu Sans Mono", Consolas, monospace; font-weight: 700; font-size: 12pt; letter-spacing: 1px; background: #fff; border: 1px dashed #0f5132; padding: 0 6px; border-radius: 4px; }
+  .qr { text-align: center; font-size: 7.5pt; color: #555; }
+  .qr img { width: 30mm; height: 30mm; display: block; }
+  ol { margin: 0; padding-left: 18px; }
+  ol li { margin: 0 0 4px; }
+  ol li b { color: #0f5132; }
+  .path { font-family: "JetBrains Mono", "DejaVu Sans Mono", Consolas, monospace; font-size: 9.2pt; background: #f1f3f5; padding: 0 4px; border-radius: 3px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  ul { margin: 0; padding-left: 16px; }
+  ul li { margin: 0 0 2px; }
+  .note { margin-top: 10px; font-size: 8.8pt; color: #444; border-top: 1px solid #ccc; padding-top: 5px; }
+  .warn { color: #8a4b00; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>VayShield AI</h1>
+    <p class="tag">Lá chắn cho người đi vay: soi hợp đồng vay bằng AI, chặn lừa đảo chiếm đoạt OTP, gọi người thân cứu hộ.</p>
+  </div>
+  <div class="team">{{TEAM}}<br>Hướng dẫn sử dụng cho Ban giám khảo</div>
+</header>
+
+<div class="access">
+  <table>
+    <tr><td>Link sản phẩm</td><td><span class="url">{{WEB_URL}}</span></td></tr>
+    <tr><td>Kịch bản chấm nhanh</td><td><span class="url">{{WEB_URL}}/demo</span></td></tr>
+    <tr><td>Tài khoản dùng thử</td><td>Phần Người vay và Người thân <b>không cần đăng nhập</b> (chế độ <b>Dùng thử</b> — dữ liệu giả lập, an toàn).</td></tr>
+    <tr><td>Bàn làm việc ngân hàng</td><td>Mã giám khảo: <span class="code">{{JUDGE_CODE}}</span><br>
+      hoặc mở thẳng: <span class="url">{{WEB_URL}}/workspace#judge={{JUDGE_CODE}}</span></td></tr>
+  </table>
+  {{QR_BLOCK}}
+</div>
+
+<h2>Dùng thử trong 5 phút (máy tính hoặc điện thoại, Chrome/Safari/Edge)</h2>
+<ol>
+  <li><b>Soi hợp đồng vay</b> — mở <span class="path">/</span>, bật công tắc <b>Dùng thử</b>, bấm 1 trong 3 hợp đồng mẫu
+    (app cắt phí 35%, mạo danh FE Credit, Vietcombank minh bạch). Xem lãi suất thực APR, các điều khoản bẫy và mức rủi ro.
+    Có thể tải lên 1–4 ảnh hợp đồng thật hoặc dùng giọng nói.</li>
+  <li><b>Mô phỏng cuộc gọi lừa đảo</b> — mở <span class="path">/demo</span> → <b>Chạy kịch bản lừa đảo</b>
+    (nhận giải ngân → cuộc gọi Zalo kèm chia sẻ màn hình → mở app ngân hàng). Màn hình khoá bình tĩnh 15 giây xuất hiện.</li>
+  <li><b>Xem 3 góc nhìn cùng lúc</b> — <span class="path">/sandbox-split</span>: Người vay | Người thân | Ngân hàng (Fraud Ops) phản ứng theo thời gian thực.</li>
+  <li><b>Người thân bảo hộ</b> — <span class="path">/guardian</span>: nhập mã ghép đôi 6 số; người thân nhận cảnh báo nhưng
+    <b>không bao giờ thấy số tiền vay</b>.</li>
+  <li><b>Ngân hàng / Fintech</b> — <span class="path">/workspace</span> (nhập mã giám khảo ở trên): đồ thị tài khoản nhận tiền
+    lừa đảo, bảng hồ sơ, trợ lý AI SIMO. API cho đối tác: <span class="path">/developers</span>.</li>
+  <li><b>Đã bị lừa?</b> — <span class="path">/triage</span>: cấp cứu 60 phút vàng, hotline ngân hàng, xuất đơn trình báo công an (PDF).</li>
+</ol>
+
+<div class="cols">
+  <div>
+    <h2>Điểm khác biệt</h2>
+    <ul>
+      <li>Tính lãi thực bằng toán học tất định (APR/XIRR), AI chỉ đọc hiểu — không để AI "đoán" con số.</li>
+      <li>Phát hiện cưỡng ép khi đang nghe điện thoại + chia sẻ màn hình, xoá OTP khỏi bộ nhớ.</li>
+      <li>Kết nối khép kín: Người vay ↔ Gia đình ↔ Tổ chức tài chính.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>Lưu ý khi chấm</h2>
+    <ul>
+      <li class="warn">Lần mở đầu tiên có thể chờ khoảng 30–60 giây (máy chủ đang khởi động) — vui lòng tải lại trang.</li>
+      <li>Mọi thao tác ở chế độ Dùng thử tách biệt khỏi dữ liệu thật; không gửi SMS/tiền thật.</li>
+      <li>Hỗ trợ: {{CONTACT}}</li>
+    </ul>
+  </div>
+</div>
+
+<p class="note">Mã nguồn và cách chạy cục bộ (<code>docker compose up --build</code>): xem README trong file nộp bài.
+Tài liệu API: {{WEB_URL}}/developers · Trạng thái máy chủ: {{API_URL}}/healthz</p>
+</body>
+</html>
