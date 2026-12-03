@@ -1,0 +1,12 @@
+{
+  "name": "VayShield AI — Người thân bảo vệ",
+  "short_name": "VayShield Người thân",
+  "description": "Nhận cảnh báo khẩn cấp khi người thân của bạn có dấu hiệu bị lừa đảo vay tiền.",
+  "lang": "vi",
+  "start_url": "/guardian",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a"
+}

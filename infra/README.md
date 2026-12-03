@@ -43,6 +43,22 @@ trước khi `up`: kiểm KEK/Ed25519 = base64 đúng 32 byte, pepper và `JWT_O
 Khóa dev trong `docker-compose.yml` gốc (giải base64 ra `DEV-ONLY...`) CHỈ dùng local; preflight từ chối chúng.
 Redis prod dùng `requirepass` (`REDIS_URL=redis://:<pw>@redis-hub:6379/0`). Biến tùy chọn (VAPID, SMS, mã judge): xem `env.sample`.
 
+## Web Push VAPID: cấp khoá và xoay khoá
+- Cặp khoá: **public** (`VAPID_PUBLIC_KEY` ở backend, VÀ `NEXT_PUBLIC_VAPID_PUBLIC_KEY` ở web, cùng giá trị) và **private**
+  (`VAPID_PRIVATE_KEY`, chỉ backend, secret). `VAPID_SUBJECT` phải là `mailto:`/`https:` thật của đội bảo mật
+  (giá trị `...example.invalid` bị guard dev-only coi là marker mẫu).
+- Public key của web là biến **build-time**: Next.js nhúng vào bundle. Truyền khi build image:
+  `docker buildx build --platform linux/amd64 --build-arg NEXT_PUBLIC_VAPID_PUBLIC_KEY=<public key> -f web-portal/Dockerfile web-portal`.
+  Không truyền = rỗng = web tắt êm Web Push (trạng thái `no-vapid-key`), không lỗi build. Đổi biến môi trường lúc chạy KHÔNG có tác dụng.
+- Sinh khoá (không lộ bí mật, chạy trên máy đáng tin, lưu thẳng vào Secret Manager / `infra/prod.env`, không dán vào chat/commit):
+  `npx web-push generate-vapid-keys --json` (hoặc `vapid --gen` của `py-vapid`). Public key là base64url ~87 ký tự, private ~43 ký tự.
+- Backend chỉ có MỘT private key (`vapid_private_key`), KHÔNG có biến `*_PREV` cho VAPID như pepper/KEK: không có giai đoạn chạy song song hai khoá.
+- **Xoay khoá**: (1) sinh cặp mới; (2) cập nhật `VAPID_PRIVATE_KEY` + `VAPID_PUBLIC_KEY` ở backend; (3) **rebuild và deploy lại web** với
+  `NEXT_PUBLIC_VAPID_PUBLIC_KEY` mới; (4) subscription cũ gắn khoá cũ nên vô hiệu: khi người thân mở lại `/guardian`, web phát hiện khoá đổi, tự
+  huỷ subscription cũ (`web-portal/src/lib/push.ts`) và cần người thân bật lại thông báo / **ghép đôi lại** (iPhone: vẫn cần "Thêm vào MH chính",
+  EC-UX05). Trước khi ghép đôi lại, cảnh báo rơi về SMS nếu đã cấu hình. Triển khai ngoài giờ cao điểm; thông báo cho người thân đang dùng Khiên 24h.
+- Đối chiếu sau xoay: bundle JS production phải chứa public key MỚI; backend `push_not_configured` không xuất hiện trong log.
+
 ## Chạy test cấu hình
 `infra/tests` không nằm trong `testpaths` của backend: `cd backend && uv run pytest -c pyproject.toml ../infra/tests -q`
 (hoặc `uv run --project backend pytest infra/tests`). Mẫu bước CI: `infra/ci/infra-tests.yml.sample`.
