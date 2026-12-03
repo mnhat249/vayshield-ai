@@ -1,0 +1,4 @@
+# pages.spec.ts › Quét từng trang: lỗi runtime + tràn ngang › quét /
+# status=passed project=mobile-390x844
+API 200 GET /api/v1/journey/bootstrap (5ms)
+API 200 GET /api/v1/journey/bootstrap (9ms)

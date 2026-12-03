@@ -8,9 +8,10 @@ import {
   saveRegisteredDeviceId,
   signDeviceRequestHeader,
   solveProofOfWork,
+  type ProofOfWorkSolution,
   type StoredDeviceIdentity,
 } from "./device-crypto";
-import { friendlyErrorMessage } from "./microcopy";
+import { deviceRegistrationRateLimitedMessage, friendlyErrorMessage } from "./microcopy";
 import type {
   AuditErrorEvent,
   AuditFieldsExtractedEvent,
@@ -128,68 +129,207 @@ async function parseErrorResponse(res: Response): Promise<ApiClientError> {
   }
 }
 
+// --- Đăng ký thiết bị + Proof-of-Work (B14) ---------------------------------
+// Backend (registration.py): PoW hợp lệ → 120 thiết bị/giờ/IP (CGNAT, Wi-Fi hội trường), không PoW → 10.
+// Độ khó do backend chốt (`pow_difficulty_bits`, mặc định 18 ≈ 262.144 hash) — server không trả về,
+// nên giữ khớp ở đây. Timestamp PoW chỉ được nhận trong ±300 s (POW_WINDOW_S).
+
+/** Phải khớp `settings.pow_difficulty_bits` của backend (giữ nguyên 18 — người dùng đã chốt). */
+export const DEVICE_POW_DIFFICULTY_BITS = 18;
+/** Ngân sách giải tối đa; quá hạn → gửi `proof_of_work: null` (hạn mức thường), không treo. */
+export const DEVICE_POW_BUDGET_MS = 20_000;
+/** Nghiệm cũ hơn ngưỡng này thì giải lại (chừa biên an toàn so với cửa sổ ±300 s của backend). */
+export const DEVICE_POW_MAX_AGE_S = 240;
+
+interface PowCacheEntry {
+  spkiB64: string;
+  startedAtS: number;
+  promise: Promise<ProofOfWorkSolution | null>;
+  failed: boolean;
+}
+
+let powCache: PowCacheEntry | null = null;
+
+/** Worker giải PoW ngoài main thread (`new URL(..., import.meta.url)` để Next/webpack tách chunk worker). */
+function createPowWorker(): Worker {
+  return new Worker(new URL("./pow.worker.ts", import.meta.url), { type: "module" });
+}
+
+/**
+ * Dùng chung 1 lần giải PoW cho cùng khóa (giải sớm + mọi lời gọi đồng thời).
+ * Giải lại khi nghiệm quá cũ hoặc lần trước thất bại (lần đăng ký sau vẫn có cơ hội gửi PoW).
+ */
+function getDeviceProofOfWork(spkiB64: string): Promise<ProofOfWorkSolution | null> {
+  const nowS = Math.floor(Date.now() / 1000);
+  if (
+    powCache &&
+    powCache.spkiB64 === spkiB64 &&
+    !powCache.failed &&
+    nowS - powCache.startedAtS < DEVICE_POW_MAX_AGE_S
+  ) {
+    return powCache.promise;
+  }
+  const entry: PowCacheEntry = {
+    spkiB64,
+    startedAtS: nowS,
+    failed: false,
+    promise: solveProofOfWork(spkiB64, DEVICE_POW_DIFFICULTY_BITS, DEVICE_POW_BUDGET_MS, {
+      createWorker: createPowWorker,
+    }).then(
+      (solution) => {
+        if (solution === null) entry.failed = true;
+        return solution;
+      },
+      () => {
+        entry.failed = true;
+        return null;
+      }
+    ),
+  };
+  powCache = entry;
+  return entry.promise;
+}
+
+/**
+ * Bắt đầu giải PoW SỚM (khi trình duyệt rảnh sau khi trang nạp) để lúc người dùng cần thiết bị
+ * — ví dụ nạn nhân bấm "Tạo hồ sơ" ở /triage — nghiệm đã sẵn. Chỉ tạo khóa cục bộ + tính toán,
+ * KHÔNG gửi request nào (không tiêu hạn mức đăng ký).
+ */
+export function prewarmDeviceRegistration(): void {
+  void (async () => {
+    try {
+      const identity = await getOrCreateDeviceKeyPair();
+      if (identity.deviceId) return;
+      await getDeviceProofOfWork(identity.publicKeySpkiB64);
+    } catch {
+      // Bỏ qua: ensureRegisteredDevice sẽ tự thử lại khi thật sự cần.
+    }
+  })();
+}
+
+if (typeof window !== "undefined" && typeof Worker === "function") {
+  const schedulePrewarm = (): void => {
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(() => prewarmDeviceRegistration(), { timeout: 3_000 });
+    } else {
+      setTimeout(prewarmDeviceRegistration, 1_000);
+    }
+  };
+  if (document.readyState === "complete") {
+    schedulePrewarm();
+  } else {
+    window.addEventListener("load", schedulePrewarm, { once: true });
+  }
+}
+
+/** `Retry-After` (giây hoặc HTTP-date) → số giây; không đọc được (vd CORS không expose) → null. */
+function parseRetryAfterSeconds(res: Response): number | null {
+  const raw = res.headers.get("Retry-After")?.trim();
+  if (!raw) return null;
+  if (/^\d+$/.test(raw)) return Number(raw);
+  const at = Date.parse(raw);
+  if (Number.isNaN(at)) return null;
+  return Math.max(0, Math.ceil((at - Date.now()) / 1000));
+}
+
+async function deviceRegisterError(res: Response): Promise<ApiClientError> {
+  const parsed = await parseErrorResponse(res);
+  if (res.status !== 429) return parsed;
+  // Thông điệp mặc định backend ("thao tác quá nhanh") sai sự thật với hạn mức thiết bị/IP.
+  return new ApiClientError({
+    status: 429,
+    code: parsed.code ?? "RATE_LIMITED",
+    traceId: parsed.traceId,
+    details: parsed.details,
+    message: deviceRegistrationRateLimitedMessage(parseRetryAfterSeconds(res)),
+  });
+}
+
+/** 400 do chính PoW (lệch đồng hồ máy, nonce đã dùng…) → nên thử lại 1 lần không PoW. */
+async function isProofOfWorkRejection(res: Response): Promise<boolean> {
+  if (res.status !== 400) return false;
+  try {
+    const data = (await res.clone().json()) as {
+      error?: { details?: Array<{ field?: string }> };
+    };
+    return (data.error?.details ?? []).some((d) =>
+      (d.field ?? "").startsWith("body.proof_of_work")
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function registerDeviceKey(
+  identity: StoredDeviceIdentity,
+  options: { dailyWageVnd?: number; consents?: ConsentToggles } | undefined
+): Promise<Response> {
+  const pow = await getDeviceProofOfWork(identity.publicKeySpkiB64);
+  const post = (proof: ProofOfWorkSolution | null): Promise<Response> =>
+    fetch(`${getApiBaseUrl()}/api/v1/devices/register`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        public_key_spki_b64: identity.publicKeySpkiB64,
+        platform_type: "WEB_PWA" as const,
+        app_version: APP_VERSION,
+        daily_wage_vnd: options?.dailyWageVnd ?? 350_000,
+        consents: options?.consents ?? DEFAULT_CONSENTS,
+        proof_of_work: proof,
+      }),
+    });
+  const res = await post(pow);
+  if (pow && (await isProofOfWorkRejection(res))) {
+    return post(null);
+  }
+  return res;
+}
+
+async function registerNewDevice(options?: {
+  dailyWageVnd?: number;
+  consents?: ConsentToggles;
+}): Promise<StoredDeviceIdentity> {
+  let identity = await getOrCreateDeviceKeyPair();
+  let res = await registerDeviceKey(identity, options);
+  if (res.status === 409) {
+    // Khóa cũ từng đăng ký nhưng mất response → tạo khóa mới theo spec registration.py
+    await clearStoredDeviceIdentity();
+    identity = await getOrCreateDeviceKeyPair();
+    res = await registerDeviceKey(identity, options);
+  }
+  if (!res.ok) throw await deviceRegisterError(res);
+  const reg = (await res.json()) as DeviceRegisterResponse;
+  powCache = null; // PoW chỉ dùng 1 lần (backend claim_proof_of_work)
+  return saveRegisteredDeviceId(reg.device_id, identity);
+}
+
 /**
  * Đảm bảo thiết bị ẩn danh đã có cặp khóa ECDSA P-256 và `device_id` từ Backend.
+ * Mọi lời gọi đồng thời dùng chung 1 lần đăng ký (1 lần giải PoW + 1 request).
  */
 export async function ensureRegisteredDevice(options?: {
   dailyWageVnd?: number;
   consents?: ConsentToggles;
   forceNewKey?: boolean;
 }): Promise<StoredDeviceIdentity> {
+  // Đang có 1 lượt đăng ký chạy → nó sẽ cho ra thiết bị MỚI đăng ký; kể cả forceNewKey (401 hàng loạt)
+  // cũng dùng chung, tránh mỗi request 401 tự đăng ký 1 thiết bị.
+  if (pendingRegistration) return pendingRegistration;
   if (options?.forceNewKey) {
     await clearStoredDeviceIdentity();
+  } else {
+    const existing = await getOrCreateDeviceKeyPair();
+    if (existing.deviceId) return existing;
   }
-  const existing = await getOrCreateDeviceKeyPair();
-  if (existing.deviceId && !options?.forceNewKey) {
-    return existing;
-  }
-  if (pendingRegistration && !options?.forceNewKey) {
-    return pendingRegistration;
-  }
+  if (pendingRegistration) return pendingRegistration;
 
-  pendingRegistration = (async () => {
-    try {
-      const current = await getOrCreateDeviceKeyPair();
-      const pow = await solveProofOfWork(current.publicKeySpkiB64, 18, 800);
-      const body = {
-        public_key_spki_b64: current.publicKeySpkiB64,
-        platform_type: "WEB_PWA" as const,
-        app_version: APP_VERSION,
-        daily_wage_vnd: options?.dailyWageVnd ?? 350_000,
-        consents: options?.consents ?? DEFAULT_CONSENTS,
-        proof_of_work: pow,
-      };
-      const res = await fetch(`${getApiBaseUrl()}/api/v1/devices/register`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (res.status === 409) {
-        // Khóa cũ từng đăng ký nhưng mất response → tạo khóa mới theo spec registration.py
-        await clearStoredDeviceIdentity();
-        const fresh = await getOrCreateDeviceKeyPair();
-        const retryRes = await fetch(`${getApiBaseUrl()}/api/v1/devices/register`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ...body,
-            public_key_spki_b64: fresh.publicKeySpkiB64,
-            proof_of_work: null,
-          }),
-        });
-        if (!retryRes.ok) throw await parseErrorResponse(retryRes);
-        const reg = (await retryRes.json()) as DeviceRegisterResponse;
-        return saveRegisteredDeviceId(reg.device_id);
-      }
-      if (!res.ok) throw await parseErrorResponse(res);
-      const reg = (await res.json()) as DeviceRegisterResponse;
-      return saveRegisteredDeviceId(reg.device_id);
-    } finally {
-      pendingRegistration = null;
-    }
-  })();
-
-  return pendingRegistration;
+  const registration = registerNewDevice(options);
+  pendingRegistration = registration;
+  const clear = (): void => {
+    if (pendingRegistration === registration) pendingRegistration = null;
+  };
+  registration.then(clear, clear);
+  return registration;
 }
 
 async function buildBorrowerAuthHeaders(params: {

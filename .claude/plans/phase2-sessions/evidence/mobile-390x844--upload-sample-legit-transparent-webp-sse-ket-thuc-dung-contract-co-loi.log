@@ -1,0 +1,8 @@
+# borrower-home.spec.ts › / — upload 4 ảnh mẫu qua SSE thật › upload sample-legit-transparent.webp: SSE kết thúc đúng contract, có lối thoát (EC-UX23), < 3.5s
+# status=passed project=mobile-390x844
+[+1212ms] contract-stream sample-legit-transparent.webp: audit.sanitized → audit.vietqr_decoded → audit.error trong 911ms (vision_mode=deterministic_local)
+API 200 GET /api/v1/journey/bootstrap (18ms)
+API 200 GET /api/v1/journey/bootstrap (19ms)
+API 200 GET /api/v1/journey/bootstrap (3ms)
+API 201 POST /api/v1/devices/register (9ms)
+API 200 POST /api/v1/audits/contract-stream (23ms)

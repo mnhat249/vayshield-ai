@@ -1,0 +1,7 @@
+# borrower-home.spec.ts › / — mẫu 1 chạm (try-sample) → kết quả → sửa số › mẫu fake_fe_credit_qr: đủ 5 pha SSE < 3.5s, phán quyết hợp lý
+# status=passed project=mobile-390x844
+[+385ms] try-sample fake_fe_credit_qr: SSE xong 212ms, thẻ kết quả 219ms
+[+390ms] verdict V_RED_ADVANCE_FEE/CRITICAL_RED apr=null · thẻ UI tone=danger
+API 200 GET /api/v1/journey/bootstrap (10ms)
+API 200 GET /api/v1/journey/bootstrap (11ms)
+API 200 POST /api/v1/journey/try-sample/fake_fe_credit_qr (6ms)

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
 from collections.abc import Mapping
 from pathlib import Path
@@ -74,24 +75,39 @@ async def run(
     metrics += suites.run_notif(data["notif"])
 
     metrics += ablations.ablation1(data["contract"], c_rows)
+    real_calls = 0
     if decision.enabled:
-        key = (env if env is not None else __import__("os").environ)[live_gate.ENV_KEY]
-        metrics += await ablations.live_ablation1(data["contract"], key, decision.max_calls)
+        key = (env if env is not None else os.environ)[live_gate.ENV_KEY]
+        live_metrics, real_calls = await ablations.live_ablation1(
+            data["contract"], key, decision.max_calls
+        )
+        metrics += live_metrics
     metrics += ablations.ablation2(data["coercion"])
-    scam_coercion = [s for s in data["coercion"] if s["label"] == "SCAM"]
-    mule = await ablations.run_mule_experiment(scam_coercion)
+    # Ablation 3: Trạm 3 chấm theo nhãn trên cả SCAM lẫn ROUTINE (đối chứng âm) - review T17 R2
+    mule = await ablations.run_mule_experiment(data["coercion"])
     metrics += ablations.ablation3(mule)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     sizes = {k: len(v) for k, v in data.items()}
     (out_dir / "summary.md").write_text(
         report.render_summary(
-            metrics, mode=mode, quick=quick, sizes=sizes, gemini_calls=gemini_calls
+            metrics,
+            mode=mode,
+            quick=quick,
+            sizes=sizes,
+            gemini_calls=gemini_calls,
+            gemini_real_calls=real_calls,
         ),
         encoding="utf-8",
         newline="\n",
     )
-    report.write_metrics_csv(out_dir / "metrics.csv", metrics, mode)
+    report.write_metrics_csv(
+        out_dir / "metrics.csv",
+        metrics,
+        mode,
+        gemini_fake_calls=gemini_calls,
+        gemini_real_calls=real_calls,
+    )
     report.write_contract_csv(out_dir / "contract_per_sample.csv", c_rows)
     return metrics, mode
 

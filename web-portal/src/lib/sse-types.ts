@@ -119,6 +119,10 @@ export interface AuditFieldsExtractedEvent {
   upfront_fee_amount_vnd: number | null;
   upfront_reason: string | null;
   confidence: number;
+  /** B3/T07: tổng mọi kỳ trả (đồng). Tuỳ chọn — backend cũ không gửi; null = không biết. */
+  total_repayment_vnd?: number | null;
+  /** B3/T07: số ngày của toàn khoản vay (≥ 1). Tuỳ chọn; null = không biết. */
+  tenure_days?: number | null;
 }
 
 export interface AuditVerdictComputedEvent {

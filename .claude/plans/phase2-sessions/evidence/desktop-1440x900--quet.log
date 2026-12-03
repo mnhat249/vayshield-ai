@@ -1,0 +1,4 @@
+# pages.spec.ts › Quét từng trang: lỗi runtime + tràn ngang › quét /
+# status=passed project=desktop-1440x900
+API 200 GET /api/v1/journey/bootstrap (6ms)
+API 200 GET /api/v1/journey/bootstrap (7ms)

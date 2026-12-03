@@ -1,0 +1,12 @@
+# pages.spec.ts › /developers, /sandbox-split, /demo › B6 — /demo sandbox: 'Báo khẩn cấp cho người thân' giải thích chế độ Dùng thử, không báo lỗi xác thực
+# status=failed project=desktop-1440x900
+[+556ms] escalate (sandbox) → 401
+[+556ms] HTTP 401 POST 127.0.0.1:8001/api/v1/shield/escalate
+[+557ms] CONSOLE-ERROR Failed to load resource: the server responded with a status of 401 (Unauthorized) @ 127.0.0.1:8001/api/v1/shield/escalate
+[+3557ms] CONSOLE-WARNING The resource http://127.0.0.1:3100/_next/static/css/e1d64175ade027e9.css was preloaded using link preload but not used within a few seconds from the window's load event. Please make sure it has an appropriate `as` value and it is preloaded intentionally. @ 127.0.0.1:3100/demo
+API 201 POST /api/v1/sandbox/sessions (2ms)
+API 200 POST /api/v1/sandbox/simulate-event (4ms)
+API 200 POST /api/v1/sandbox/simulate-event (4ms)
+API 200 POST /api/v1/sandbox/simulate-event (5ms)
+API 200 POST /api/v1/tts/synthesize-vi (10ms)
+API 401 POST /api/v1/shield/escalate (47ms)

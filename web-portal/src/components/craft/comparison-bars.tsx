@@ -3,6 +3,25 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { formatVnd } from "@/lib/vnd-words";
+import { formatAprPercent } from "@/features/audit/apr-format";
+
+export type AprBarTone = "safe" | "caution" | "danger";
+
+/**
+ * Tone thanh lãi thực tế. Đầu vào là %/năm (cùng đơn vị backend trả):
+ * <= 20% an toàn (trần dân sự), 20-100% cảnh báo, >= 100% (hoặc thu phí trước) nguy hiểm.
+ */
+export function aprBarTone(aprPercentPerYear: number, isAdvanceFeeScam: boolean): AprBarTone {
+  if (isAdvanceFeeScam || aprPercentPerYear >= 100) return "danger";
+  if (aprPercentPerYear > 20) return "caution";
+  return "safe";
+}
+
+const TONE_CLASSES: Record<AprBarTone, { bar: string; text: string }> = {
+  safe: { bar: "bg-safe", text: "text-safe" },
+  caution: { bar: "bg-caution", text: "text-caution" },
+  danger: { bar: "bg-danger", text: "text-danger" },
+};
 
 interface AprComparisonBarsProps {
   realAprPercent: number | null;
@@ -24,6 +43,8 @@ export function AprComparisonBars({
   const displayApr = isAdvanceFeeScam ? 999 : Math.max(0, realAprPercent ?? 0);
   const scaleMax = Math.max(120, Math.min(displayApr, 1000));
 
+  const realTone = aprBarTone(displayApr, isAdvanceFeeScam);
+
   const rows = [
     {
       label: "Trần lãi dân sự (Điều 468 BLDS 2015)",
@@ -44,25 +65,15 @@ export function AprComparisonBars({
       valueLabel: isAdvanceFeeScam
         ? "Vô cực (Thu phí trước)"
         : realAprPercent !== null
-          ? `${realAprPercent.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}% / năm`
+          ? `${formatAprPercent(realAprPercent)} / năm`
           : "Chưa đủ dữ kiện",
       widthPct: isAdvanceFeeScam
         ? 100
         : realAprPercent !== null
           ? Math.max(8, Math.min(100, (Math.min(displayApr, scaleMax) / scaleMax) * 100))
           : 12,
-      barClass:
-        isAdvanceFeeScam || displayApr >= 100
-          ? "bg-danger"
-          : displayApr > 20
-            ? "bg-caution"
-            : "bg-primary",
-      textClass:
-        isAdvanceFeeScam || displayApr >= 100
-          ? "text-danger"
-          : displayApr > 20
-            ? "text-caution"
-            : "text-primary",
+      barClass: TONE_CLASSES[realTone].bar,
+      textClass: TONE_CLASSES[realTone].text,
     },
   ];
 

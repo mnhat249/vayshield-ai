@@ -106,10 +106,26 @@ def _vietqr_event(qr: QrFinding, quorum_hit: bool) -> AuditVietqrDecoded:
     )
 
 
+def repayment_summary(facts: LoanFacts) -> tuple[int | None, int | None]:
+    """(tổng phải trả, số ngày vay) cho ``audit.fields_extracted`` (B3) — hàm thuần.
+
+    Cùng thứ tự ưu tiên với hạt nhân (``compute._flows_for``): có lịch trả góp (regimes) thì
+    cộng mọi kỳ; không thì dùng số ghi trên hợp đồng. Số không dương/không biết → ``None``.
+    """
+    if facts.regimes:
+        total = sum(r.period_count * r.amount_per_period_vnd for r in facts.regimes)
+        days = sum(r.period_count * r.period_interval_days for r in facts.regimes)
+    else:
+        total = facts.total_repayment_vnd or 0
+        days = facts.tenure_days or 0
+    return (total if total > 0 else None, days if days > 0 else None)
+
+
 def _fields_event(facts: LoanFacts) -> AuditFieldsExtracted:
     reason = (
         mask_optional(sanitize_vi_text(facts.upfront_reason), 200) if facts.upfront_reason else None
     )
+    total, days = repayment_summary(facts)
     return AuditFieldsExtracted(
         claimed_lender=mask_optional(facts.claimed_lender_name, 120),
         nominal_principal_vnd=facts.nominal_principal_vnd,
@@ -118,6 +134,8 @@ def _fields_event(facts: LoanFacts) -> AuditFieldsExtracted:
         upfront_fee_amount_vnd=facts.upfront_amount_vnd,
         upfront_reason=reason,
         confidence=min(1.0, max(0.0, facts.confidence)),
+        total_repayment_vnd=total,
+        tenure_days=days,
     )
 
 

@@ -1,0 +1,7 @@
+# borrower-home.spec.ts › / — mẫu 1 chạm (try-sample) → kết quả → sửa số › mẫu clean_bank_loan: đủ 5 pha SSE < 3.5s, phán quyết hợp lý
+# status=passed project=desktop-1440x900
+[+368ms] try-sample clean_bank_loan: SSE xong 198ms, thẻ kết quả 211ms
+[+373ms] verdict V_GREEN_TRANSPARENT/GREEN apr=14.1145 · thẻ UI tone=safe
+API 200 GET /api/v1/journey/bootstrap (13ms)
+API 200 GET /api/v1/journey/bootstrap (14ms)
+API 200 POST /api/v1/journey/try-sample/clean_bank_loan (5ms)

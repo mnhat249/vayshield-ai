@@ -21,6 +21,11 @@ HIDDEN_DELTA = 5  # |ΔY - Ybg| <= 5/255
 DARK_MAX = 55
 LIGHT_MIN = 200
 HIDDEN_SUSPECT_PIXELS = 30
+# B13: chỉ ĐẾM (cho cờ cảnh báo) điểm ảnh trông như nét chữ tàng hình, không đếm:
+HIDDEN_MIN_LEVEL = 2  # lệch nền ≥2 mức ở ít nhất 1 kênh; ±1 mức = nhiễu lượng tử WebP/JPEG
+HIDDEN_HALO_PX = 6  # lệch ≥3 mức: bỏ viền khử răng cưa + ringing codec ≤6px quanh nét thật
+HIDDEN_FAINT_HALO_PX = 16  # lệch đúng 2 mức: bỏ mảng lệch DC trong macroblock 16×16 WebP có nét
+HIDDEN_MIN_STROKE_PX = 4  # cụm liên thông 8 hướng nhỏ hơn = chấm nhiễu lẻ, không phải nét chữ
 
 
 @dataclass(frozen=True)
@@ -28,7 +33,8 @@ class SanitizedImage:
     image: Image.Image  # RGB, đã khử chữ tàng hình, không metadata
     polarity: Polarity
     background_luma: float
-    hidden_text_pixels: int  # số điểm ảnh bị san phẳng (khác nền nhưng ≤5/255)
+    # Số điểm bị san phẳng có dạng nét chữ tàng hình (đã loại viền chữ thật + nhiễu codec, B13).
+    hidden_text_pixels: int
     hidden_text_suspected: bool
 
     def to_png_bytes(self) -> bytes:
@@ -62,16 +68,38 @@ def classify_polarity(luma_median: float) -> Polarity:
     return "mid"
 
 
+def _count_hidden_strokes(rgb: U8, bg: U8, near_bg: NDArray[np.bool_]) -> int:
+    """Đếm điểm ảnh gần-trùng-nền có dạng nét chữ tàng hình (B13) — chỉ phục vụ cờ cảnh báo.
+
+    Loại (1) viền khử răng cưa / ringing codec quanh nét tương phản thật (≤ ``HIDDEN_HALO_PX``),
+    (2) nhiễu lượng tử ±1 mức, (3) mảng lệch DC đúng 2 mức trong macroblock WebP chứa nét chữ
+    (≤ ``HIDDEN_FAINT_HALO_PX``, rõ nhất ở Dark Mode), (4) chấm lẻ < ``HIDDEN_MIN_STROKE_PX``.
+    Phân cực-trung-lập (EC-AI01): dùng |lệch|, đúng cho cả chữ ẩn sáng-trên-tối và tối-trên-sáng.
+    Đánh đổi: chữ ẩn nằm sát chữ thật (trong các bán kính trên) không được tính, nhưng VẪN bị
+    san phẳng bởi ``scrub_hidden_text``.
+    """
+    level = np.abs(rgb.astype(np.int16) - bg.astype(np.int16)).max(axis=2)
+    # Khoảng cách tới điểm tương phản thật gần nhất (điểm 0 của near_bg).
+    dist = cv2.distanceTransform(near_bg.astype(np.uint8), cv2.DIST_L2, 3)
+    strong = (level > HIDDEN_MIN_LEVEL) & (dist > HIDDEN_HALO_PX)
+    faint = (level == HIDDEN_MIN_LEVEL) & (dist > HIDDEN_FAINT_HALO_PX)
+    cand = (near_bg & (strong | faint)).astype(np.uint8)
+    n, _labels, stats, _ = cv2.connectedComponentsWithStats(cand, connectivity=8)
+    areas = stats[1:n, cv2.CC_STAT_AREA]
+    return int(areas[areas >= HIDDEN_MIN_STROKE_PX].sum())
+
+
 def scrub_hidden_text(rgb: U8) -> tuple[U8, int, float]:
     """San phẳng điểm ảnh gần như trùng nền cục bộ; giữ nguyên chữ tương phản thật.
 
-    Chữ sáng trên nền tối (Dark Mode, EC-AI01) có |ΔY| lớn nên được bảo toàn.
+    Chữ sáng trên nền tối (Dark Mode, EC-AI01) có |ΔY| lớn nên được bảo toàn. Trả
+    ``(ảnh sạch, số điểm dạng nét chữ tàng hình, Y trung vị)``; MỌI điểm |ΔY|≤5 đều bị san phẳng,
+    phép đếm thì bỏ viền chữ thật và nhiễu codec (B13) để cờ cảnh báo còn ý nghĩa.
     """
     bg = _block_median_color(rgb)
     delta = np.abs(_luma(rgb) - _luma(bg))
-    differs = np.any(rgb != bg, axis=2)
     mask = delta <= HIDDEN_DELTA
-    hidden = int(np.count_nonzero(mask & differs))
+    hidden = _count_hidden_strokes(rgb, bg, mask)
     out = np.where(mask[..., None], bg, rgb).astype(np.uint8)
     return out, hidden, float(np.median(_luma(rgb)))
 

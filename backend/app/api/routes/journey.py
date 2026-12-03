@@ -45,6 +45,7 @@ from app.services.audit_pipeline.container import Audit, build_local_seed_regist
 from app.services.audit_pipeline.facts import FeeFact, LoanFacts, RegimeFact
 from app.services.audit_pipeline.ports import SeedLegalExplainer
 from app.services.audit_pipeline.records import build_record
+from app.services.audit_pipeline.stream import repayment_summary
 from app.services.realtime.container import BorrowerCaller, Services
 from app.services.realtime.models import BorrowerPrincipal
 from app.shield_state.keys import shield_state_key
@@ -279,6 +280,7 @@ async def try_sample_audit(
         await asyncio.sleep(0.05)
 
         facts = sample.facts
+        total_repayment_vnd, tenure_days = repayment_summary(facts)
         yield format_sse(
             "audit.fields_extracted",
             AuditFieldsExtracted(
@@ -289,6 +291,8 @@ async def try_sample_audit(
                 upfront_fee_amount_vnd=facts.upfront_amount_vnd,
                 upfront_reason=facts.upfront_reason,
                 confidence=facts.confidence,
+                total_repayment_vnd=total_repayment_vnd,
+                tenure_days=tenure_days,
             ),
         )
         await asyncio.sleep(0.05)

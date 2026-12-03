@@ -75,6 +75,9 @@ export function AuditWorkbench({
   const [upfrontError, setUpfrontError] = useState<string | null>(null);
   const [manualError, setManualError] = useState<string | null>(null);
   const [lastAction, setLastAction] = useState<LastAction | null>(null);
+  // audit_id thật (đã phát ở pha 1 SSE) giữ lại sau audit.error để form 3 ô gọi
+  // POST /api/v1/audits/{audit_id}/recalculate theo contract SSE (Tầng 4 fallback).
+  const [recoveryAuditId, setRecoveryAuditId] = useState<string | null>(null);
   const [busyNote, setBusyNote] = useState("Đang xử lý… không cần bấm lại.");
 
   // Khoá chống bấm đúp: ref chặn ngay lập tức, state để render nút disabled
@@ -109,6 +112,7 @@ export function AuditWorkbench({
       return;
     }
     setLastAction({ kind: "photo" });
+    setRecoveryAuditId(null);
     await guarded("Đang đọc ảnh… không cần bấm lại.", () =>
       runAudit(files, { captureSource: "GALLERY" })
     );
@@ -116,6 +120,7 @@ export function AuditWorkbench({
 
   const handleRunSample = async (sampleId: string) => {
     setLastAction({ kind: "sample", id: sampleId });
+    setRecoveryAuditId(null);
     await guarded("Đang chạy ví dụ… không cần bấm lại.", () =>
       runSample(sampleId, dailyWageVnd)
     );
@@ -126,6 +131,27 @@ export function AuditWorkbench({
     setManualError(null);
     await guarded("Đang tính… không cần bấm lại.", async () => {
       try {
+        if (recoveryAuditId) {
+          const auditId = recoveryAuditId;
+          try {
+            await recalculate(auditId, {
+              nominal_principal_vnd: payload.nominal_principal_vnd,
+              net_disbursed_vnd: payload.net_disbursed_vnd,
+              total_repayment_vnd: payload.total_repayment_vnd,
+              tenure_days: payload.tenure_days,
+              deducted_fees_vnd: Math.max(
+                0,
+                payload.nominal_principal_vnd - payload.net_disbursed_vnd
+              ),
+              upfront_fee_amount_vnd: payload.upfront_fee_amount_vnd ?? 0,
+            });
+            setRecoveryAuditId(null);
+            return;
+          } catch {
+            // audit_id không còn dùng được (hết hạn/không thuộc thiết bị): rơi về quick-calculate 0-LLM
+            setRecoveryAuditId(null);
+          }
+        }
         await runQuickCalculate(payload);
       } catch {
         setManualError("Chưa tính được lúc này. Số bạn nhập vẫn còn nguyên, hãy thử lại sau giây lát nhé.");
@@ -175,6 +201,7 @@ export function AuditWorkbench({
 
   const handleResetAll = () => {
     reset();
+    setRecoveryAuditId(null);
     setFiles([]);
     onAuditCompleted?.(false);
   };
@@ -248,6 +275,12 @@ export function AuditWorkbench({
             <Button
               variant={lastAction ? "outline" : "default"}
               onClick={() => {
+                // Chỉ audit ảnh có audit_id thật trên server mới được recalculate (mẫu 1 chạm thì không).
+                setRecoveryAuditId(
+                  lastAction?.kind === "photo" && state.sanitized?.blur_ok !== false
+                    ? state.auditId
+                    : null
+                );
                 reset();
                 setInputMode("manual");
               }}
@@ -483,7 +516,7 @@ export function AuditWorkbench({
         onOpenChange={setVoiceOpen}
         auth={auth}
         onResultReady={(res) => {
-          setVoiceResult(res.audit_id, res.verdict);
+          setVoiceResult(res.audit_id, res.verdict, res.normalized_terms);
         }}
       />
     </div>

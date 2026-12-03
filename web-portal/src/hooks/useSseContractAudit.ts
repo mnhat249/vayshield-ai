@@ -21,6 +21,7 @@ import type {
   AuditVietqrDecodedEvent,
   QuickCalculateRequest,
   RecalculateRequest,
+  Schema,
   VerdictSummary,
 } from "@/lib/sse-types";
 
@@ -36,10 +37,40 @@ function notifySanitize(notice: SanitizeNotice) {
   toast.info(SANITIZE_NOTICE_COPY[notice], { id: `sanitize-${notice}` });
 }
 
+type NormalizedTerms = Schema["NormalizedTerms"];
+
 export type AuditPhaseStatus = "idle" | "sanitizing" | "streaming" | "done" | "error";
+
+/**
+ * Nguồn của kết quả — quyết định tính lại gọi API nào:
+ *  - photo: audit từ ảnh, audit_id có thật trên server -> /audits/{id}/recalculate
+ *  - voice: audit giọng nói, audit_id có thật trên server -> /audits/{id}/recalculate
+ *  - sample: mẫu 1 chạm, audit_id chỉ là nhãn của luồng SSE (KHÔNG lưu trên server) -> quick-calculate
+ *  - quick: tính nhanh 0-LLM -> quick-calculate
+ */
+export type AuditResultSource = "photo" | "voice" | "sample" | "quick";
+
+/** Hai số người dùng/giọng nói đã cung cấp nhưng SSE fields_extracted không có. */
+export interface AuditResultTerms {
+  total_repayment_vnd: number | null;
+  tenure_days: number | null;
+}
+
+/** B3/T07: số thật từ `audit.fields_extracted`; không có số nào -> null (không bịa). */
+export function termsFromFields(
+  fields: AuditFieldsExtractedEvent | null
+): AuditResultTerms | null {
+  const total = fields?.total_repayment_vnd ?? null;
+  const days = fields?.tenure_days ?? null;
+  if (total === null && days === null) return null;
+  return { total_repayment_vnd: total, tenure_days: days };
+}
 
 export interface CompletedAuditResult {
   auditId: string;
+  source: AuditResultSource;
+  /** Số thật đã biết (quick-calc / voice / lần tính lại); null = chưa biết, KHÔNG được bịa. */
+  terms?: AuditResultTerms | null;
   sanitized: AuditSanitizedEvent | null;
   vietqr: AuditVietqrDecodedEvent | null;
   fields: AuditFieldsExtractedEvent | null;
@@ -186,6 +217,8 @@ export function useSseContractAudit(auth: BorrowerAuthOptions) {
                 legalExplained: data,
                 result: {
                   auditId: currentAuditId ?? "",
+                  source: "photo",
+                  terms: termsFromFields(currentFields),
                   sanitized: currentSanitized,
                   vietqr: currentVietqr,
                   fields: currentFields,
@@ -240,43 +273,88 @@ export function useSseContractAudit(auth: BorrowerAuthOptions) {
     }
   }, [runAudit]);
 
-  const setVoiceResult = useCallback((auditId: string, verdict: VerdictSummary) => {
-    setState({
-      ...INITIAL_STATE,
-      status: "done",
-      completedStepCount: 5,
-      auditId,
-      result: {
+  const setVoiceResult = useCallback(
+    (auditId: string, verdict: VerdictSummary, normalizedTerms?: NormalizedTerms | null) => {
+      // Giữ lại số đã nói (normalized_terms) để thẻ không ghi "Khấu trừ 0 đ (đủ gốc)".
+      const fields: AuditFieldsExtractedEvent | null = normalizedTerms
+        ? {
+            claimed_lender: null,
+            nominal_principal_vnd: normalizedTerms.nominal_principal_vnd ?? null,
+            net_disbursed_vnd: normalizedTerms.net_disbursed_vnd ?? null,
+            upfront_fee_demanded: (normalizedTerms.upfront_fee_amount_vnd ?? 0) > 0,
+            upfront_fee_amount_vnd: normalizedTerms.upfront_fee_amount_vnd ?? null,
+            upfront_reason: null,
+            confidence: 1,
+          }
+        : null;
+      const terms: AuditResultTerms | null = normalizedTerms
+        ? {
+            total_repayment_vnd: normalizedTerms.total_repayment_vnd ?? null,
+            tenure_days: normalizedTerms.tenure_days ?? null,
+          }
+        : null;
+      setState({
+        ...INITIAL_STATE,
+        status: "done",
+        completedStepCount: 5,
         auditId,
-        sanitized: null,
-        vietqr: null,
-        fields: null,
-        verdict,
-      },
-    });
-  }, []);
+        fields,
+        result: {
+          auditId,
+          source: "voice",
+          terms,
+          sanitized: null,
+          vietqr: null,
+          fields,
+          verdict,
+        },
+      });
+    },
+    []
+  );
 
   const recalculate = useCallback(
     async (auditId: string, payload: RecalculateRequest) => {
       setState((prev) => ({ ...prev, isRecalculating: true }));
       try {
         const res = await recalculateAudit(auditId, payload, auth);
-        setState((prev) => ({
-          ...prev,
-          status: "done",
-          completedStepCount: 5,
-          isRecalculating: false,
-          errorMessage: null,
-          result: {
-            auditId: res.audit_id,
-            sanitized: prev.sanitized,
-            vietqr: prev.vietqr,
-            fields: prev.fields,
-            verdict: res.verdict,
-            recalculated: true,
-            computedInMs: res.computed_in_ms,
-          },
-        }));
+        setState((prev) => {
+          // Số người dùng vừa sửa trở thành số thật của thẻ (không để thẻ giữ số cũ).
+          const fields: AuditFieldsExtractedEvent = {
+            claimed_lender: prev.fields?.claimed_lender ?? null,
+            nominal_principal_vnd:
+              payload.nominal_principal_vnd ?? prev.fields?.nominal_principal_vnd ?? null,
+            net_disbursed_vnd: payload.net_disbursed_vnd,
+            upfront_fee_demanded:
+              (payload.upfront_fee_amount_vnd ?? 0) > 0 || Boolean(prev.fields?.upfront_fee_demanded),
+            upfront_fee_amount_vnd:
+              payload.upfront_fee_amount_vnd ?? prev.fields?.upfront_fee_amount_vnd ?? null,
+            upfront_reason: prev.fields?.upfront_reason ?? null,
+            confidence: 1,
+          };
+          return {
+            ...prev,
+            status: "done",
+            completedStepCount: 5,
+            isRecalculating: false,
+            errorMessage: null,
+            fields,
+            result: {
+              auditId: res.audit_id,
+              source: prev.result?.source ?? "photo",
+              terms: {
+                total_repayment_vnd: payload.total_repayment_vnd ?? null,
+                tenure_days: payload.tenure_days ?? null,
+              },
+              sanitized: prev.sanitized,
+              vietqr: prev.vietqr,
+              fields,
+              verdict: res.verdict,
+              recalculated: true,
+              computedInMs: res.computed_in_ms,
+            },
+          };
+        });
         return res;
       } catch (err) {
         const msg =
@@ -373,6 +451,8 @@ export function useSseContractAudit(auth: BorrowerAuthOptions) {
                 legalExplained: data,
                 result: {
                   auditId: currentAuditId ?? "",
+                  source: "sample",
+                  terms: termsFromFields(currentFields),
                   sanitized: currentSanitized,
                   vietqr: currentVietqr,
                   fields: currentFields,
@@ -430,6 +510,11 @@ export function useSseContractAudit(auth: BorrowerAuthOptions) {
         },
         result: {
           auditId: prev.auditId ?? "quick-calc",
+          source: "quick",
+          terms: {
+            total_repayment_vnd: payload.total_repayment_vnd,
+            tenure_days: payload.tenure_days,
+          },
           sanitized: prev.sanitized,
           vietqr: prev.vietqr,
           fields: {
