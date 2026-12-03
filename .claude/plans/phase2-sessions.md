@@ -1,7 +1,7 @@
 ---
 slug: phase2-sessions
 title: Giai đoạn 2 — 6 session: Debug → Làm sâu → 2 tính năng đột phá → Đóng gói
-status: draft            # draft → approved → dispatched → reviewed → integrated
+status: dispatched        # S1 wave 1 dispatched 2026-12-03 (base thực tế: claude/cool-volta-eavdw7)
 base_branch: main
 created: 2026-12-03
 progress_file: .claude/plans/phase2-sessions/PROGRESS.md
@@ -47,14 +47,14 @@ work_packages: [WP1-08, WP1-09, WP1-11, WP1-12, WP2-02, WP2-04, WP2-07, WP2-08, 
 
 | ID | Tên | Wave | Phụ thuộc | Vùng sở hữu (owns) | Agent | Model |
 |----|-----|------|-----------|--------------------|-------|-------|
-| T01 | Android CI xanh (lint `QueryAllPackagesPermission` + lỗi lint kế tiếp) | 1 | – | `android-app/**` | implementer | sonnet |
-| T02 | Nối Web Push thật cho `/guardian` (register SW + subscribe VAPID) | 1 | – | `web-portal/public/sw.js`, `web-portal/src/features/guardian/**`, `web-portal/src/lib/push.ts` (mới), `web-portal/src/workers/guardian-ws.worker.ts`, `web-portal/src/hooks/useGuardianWebSocket.ts` | implementer | sonnet |
+| T01 | ✅ ĐÃ XONG trên main `e9783f1` — Android CI xanh (lint `QueryAllPackagesPermission`) | 1 | – | `android-app/**` | implementer | sonnet |
+| T02 | Nối Web Push thật cho `/guardian` (register SW + subscribe VAPID + chặn open-redirect sw.js) | 1 | – | `web-portal/public/sw.js`, `web-portal/src/features/guardian/**`, `web-portal/src/lib/push.ts`, `web-portal/src/lib/__tests__/push.test.ts` | implementer | sonnet |
 | T03 | Trả nợ review T17: benchmark trung thực + chạy lại offline | 1 | – | `benchmark-dataset/runner/**`, `benchmark-dataset/results/**`, `benchmark-dataset/README.md` | implementer | opus |
-| T04 | Trả nợ review T20/T21 phía backend + CI lint `infra/` | 1 | – | `infra/scripts/**`, `.github/workflows/backend-ci.yml`, `backend/app/services/realtime/escalation.py`, `backend/app/security/erasure.py`, `backend/app/security/phone.py`, `backend/tests/security/**`, `backend/tests/api/test_family*.py`, `backend/tests/infra/**` (mới) | implementer | sonnet |
-| T05 | Smoke full-stack tìm lỗi runtime (Playwright desktop + mobile) | 1 | – | `web-portal/e2e/**`, `.claude/plans/phase2-sessions/BUGS.md` | implementer | opus |
+| T04 | Trả nợ review T20/T21 (xác minh trước, sửa sau) | 1 | – | `backend/app/core/config.py` (guard dev-only), `infra/scripts/preflight.py`, `infra/tests/**`, `backend/app/mule_graph/service.py` (summary_vi), `backend/tests/mule_graph/**`, `backend/app/security/phone.py`, `backend/app/services/realtime/{pairing,repository}.py`, `backend/app/api/routes/family.py`, `backend/tests/{security,core,api,db}/**` (chỉ test liên quan), `.github/workflows/backend-ci.yml` (chỉ nếu thiếu) | implementer | sonnet |
+| T05 | Smoke full-stack THẬT tìm lỗi runtime (không mock backend) | 1 | – | `web-portal/e2e/fullstack/**`, `web-portal/playwright.fullstack.config.ts`, `.claude/plans/phase2-sessions/BUGS.md`, `.claude/plans/phase2-sessions/evidence/**` | implementer | opus |
 | T06 | Sửa lỗi do T05 tìm ra (tách T06a/b/c theo vùng khi dispatch) | 2 | T02,T05 | quyết định khi đọc `BUGS.md`; không giao nhau trong wave | implementer | sonnet |
 
-> Kiểm giao nhau wave 1: T01 chỉ `android-app/**`; T02 chỉ phần guardian/push của web; T03 chỉ `benchmark-dataset/**`; T04 chỉ `infra/`, workflow backend và 3 file backend nêu tên + test; T05 chỉ `web-portal/e2e/**` + file BUGS. Không file chung (`package.json`, lockfile, `pyproject.toml` đều KHÔNG nằm trong owns nào — task nào cần thêm dependency thì ghi vào "Cần quyết định").
+> Kiểm giao nhau wave 1 (T01 đã xong, không dispatch): T02 chỉ phần guardian/push của web; T03 chỉ `benchmark-dataset/**`; T04 chỉ backend/infra nêu tên + test; T05 chỉ `web-portal/e2e/fullstack/**` + config fullstack + BUGS/evidence. Không file chung (`package.json`, lockfile, `pyproject.toml` đều KHÔNG nằm trong owns nào — task nào cần thêm dependency thì ghi vào "Cần quyết định").
 > `README.md` gốc (số liệu §3) **không** giao cho T03 trong wave 1 để tránh đụng; T03 ghi đề xuất số mới vào báo cáo, cập nhật README ở S6.
 
 ### T01 — Android CI xanh
