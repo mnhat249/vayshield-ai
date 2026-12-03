@@ -1,0 +1,6 @@
+# pages.spec.ts › /triage › B14 (hệ quả) — máy mới không kịp PoW sau 10 máy cùng IP → 429 → /triage ra sao?
+# status=passed project=desktop-1440x900
+[+63ms] 10 máy không PoW cùng IP: 201,201,201,201,201,201,201,201,201,201
+[+1974ms] máy mới #1 (web thật, CPU ×4): register HTTP 429 proof_of_work=null
+[+7144ms] thông báo ngay sau 429: ["Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút."]; sau 5s: gọi golden-hour-dossier 0 lần
+[+7144ms] máy #1: [+1899ms] HTTP 429 POST 127.0.0.1:8001/api/v1/devices/register | [+1902ms] CONSOLE-ERROR Failed to load resource: the server responded with a status of 429 (Too Many Requests) @ 127.0.0.1:8001/api/v1/devices/register | API 200 GET /api/v1/journey/bootstrap (2ms) | API 429 POST /api/v1/devices/register (18ms)

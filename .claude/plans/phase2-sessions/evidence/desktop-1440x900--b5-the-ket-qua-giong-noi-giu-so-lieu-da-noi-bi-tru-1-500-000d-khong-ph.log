@@ -1,0 +1,6 @@
+# borrower-home.spec.ts › Ngăn kéo giọng nói (voice drawer) › B5 — thẻ kết quả giọng nói giữ số liệu đã nói (bị trừ 1.500.000đ, không phải '0 đ (đủ gốc)')
+# status=failed project=desktop-1440x900
+[+1133ms] Nguy hiểm — lãi suất cắt cổ | Nghe đọc to | Kiểm tra mới | Chi phí vay vượt xa mức luật cho phép! | Lãi suất thực tế (gồm mọi phí ẩn) | Quy đổi chuẩn 365 ngày theo dòng tiền thực nhận về tay. | Mức lãi thực tế vượt quá 100%/năm (gấp 5 lần trần luật dân sự 20%/năm). Tuyệt đối không vay, vì chỉ sau vài tuần tiền lãi sẽ phình gấp nhiều lần gốc. | Khấu trừ đầu kỳ | 0 đ (đủ gốc) | Tiền lãi & phí tương đương | ngày côn
+API 200 GET /api/v1/journey/bootstrap (11ms)
+API 200 GET /api/v1/journey/bootstrap (11ms)
+API 200 POST /api/v1/audits/voice-terms (8ms)

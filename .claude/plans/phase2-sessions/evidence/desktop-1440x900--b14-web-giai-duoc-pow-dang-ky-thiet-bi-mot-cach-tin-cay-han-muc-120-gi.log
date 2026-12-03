@@ -1,0 +1,4 @@
+# pages.spec.ts › /triage › B14 — web giải được PoW đăng ký thiết bị một cách tin cậy (hạn mức 120/giờ/IP, không rơi về 10)
+# status=failed project=desktop-1440x900
+[+405ms] trình duyệt thật: register sau 197ms → HTTP 201 proof_of_work={"timestamp":1796303405,"nonce":"14319"}
+[+15981ms] solveProofOfWork(…, 18, 800): giải được 1/20 lần trong 15566ms (Node WebCrypto)

@@ -1,0 +1,6 @@
+# borrower-home.spec.ts › / — upload 4 ảnh mẫu qua SSE thật › B11 — sau audit.error, form 3 ô gọi POST /audits/{audit_id}/recalculate theo contract
+# status=failed project=mobile-390x844
+[+386ms] fallback gọi http://127.0.0.1:8001/api/v1/journey/quick-calculate
+API 200 GET /api/v1/journey/bootstrap (12ms)
+API 200 GET /api/v1/journey/bootstrap (12ms)
+API 200 POST /api/v1/audits/contract-stream (24ms)
