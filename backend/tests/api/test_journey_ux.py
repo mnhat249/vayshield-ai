@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from app.core import redis as core_redis
-from app.core.config import AppEnv, Settings
+from app.core.config import AppEnv, Settings, get_settings
 
 
 async def test_local_env_redis_fallback_eliminates_503() -> None:
@@ -90,8 +90,19 @@ async def test_journey_quick_calculate_deterministic(client: httpx.AsyncClient) 
     assert len(body["cited_clauses"]) >= 1
 
 
-async def test_local_zero_infra_ecdsa_end_to_end_never_503() -> None:
-    """Chạy thật toàn luồng ECDSA ở APP_ENV=local không Postgres/Redis/Ed25519 env → 0 lỗi 503."""
+async def test_local_zero_infra_ecdsa_end_to_end_never_503(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Chạy thật toàn luồng ECDSA ở APP_ENV=local không Postgres/Redis/Ed25519 env → 0 lỗi 503.
+
+    Một số thành phần (container audit, device_auth) đọc ``get_settings()`` từ biến môi trường
+    chứ không từ ``Settings`` truyền vào ``create_app``. CI đặt ``APP_ENV=test`` nên phải ép môi
+    trường về local thật, nếu không test đo nhầm chế độ strict và luôn nhận 503.
+    """
+    monkeypatch.setenv("APP_ENV", "local")
+    for var in ("DATABASE_URL", "REDIS_URL"):
+        monkeypatch.delenv(var, raising=False)
+    get_settings.cache_clear()
     import base64
     import time
 
