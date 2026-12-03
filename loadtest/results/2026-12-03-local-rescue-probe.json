@@ -1,0 +1,60 @@
+{
+  "base": "http://localhost:8000",
+  "pairs": 8,
+  "wall_s": 51.0,
+  "queued_cards": 0,
+  "errors": [],
+  "error_count": 0,
+  "metrics": [
+    {
+      "metric": "send_rescue_card_http_ms",
+      "n": 320,
+      "min": 8.6,
+      "p50": 26.3,
+      "p95": 53.0,
+      "p99": 64.9,
+      "max": 275.2,
+      "mean": 29.7
+    },
+    {
+      "metric": "rescue_card_e2e_to_borrower_ws_ms",
+      "n": 320,
+      "min": 8.4,
+      "p50": 27.6,
+      "p95": 52.2,
+      "p99": 65.7,
+      "max": 274.8,
+      "mean": 30.9
+    },
+    {
+      "metric": "escalate_to_guardian_alert_ms",
+      "n": 24,
+      "min": 15.6,
+      "p50": 86.9,
+      "p95": 99.9,
+      "p99": 106.3,
+      "max": 106.3,
+      "mean": 65.0
+    },
+    {
+      "metric": "ack_latency_ms_server_reported",
+      "n": 24,
+      "min": 7.0,
+      "p50": 38.0,
+      "p95": 44.0,
+      "p99": 49.0,
+      "max": 49.0,
+      "mean": 29.7
+    },
+    {
+      "metric": "escalate_to_borrower_ack_ms",
+      "n": 24,
+      "min": 21.9,
+      "p50": 106.5,
+      "p95": 127.2,
+      "p99": 127.7,
+      "max": 127.7,
+      "mean": 86.6
+    }
+  ]
+}
