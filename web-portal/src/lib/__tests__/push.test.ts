@@ -6,6 +6,7 @@ import {
   PUSH_ALLOWED_HOST_SUFFIXES,
   getPushSupport,
   hasValidSubscription,
+  unsubscribePush,
   safeOpenPath,
   subscribeForPush,
   urlBase64ToUint8Array,
@@ -200,6 +201,8 @@ describe("isAllowedPushEndpoint khớp backend (port/userinfo/dấu chấm/ký t
     "https://fcm.googleapis.com\\@evil.com/x",
     "https://fcm.googleapis.com\uff0eevil.com/x",
     "https://ｆｃｍ.googleapis.com/x",
+    "https://fcm.googleapis.com/%2e%2e/x",
+    "https://fcm%2egoogleapis.com/x",
   ])("từ chối %s", (u) => {
     expect(isAllowedPushEndpoint(u)).toBe(false);
   });
@@ -242,23 +245,67 @@ describe("hai pha: xin quyền không timeout, subscribe có timeout 8s", () => 
   });
 });
 
-describe("hasValidSubscription", () => {
+describe("hasValidSubscription (valid | invalid | unknown)", () => {
   const good = () => ({ options: { applicationServerKey: urlBase64ToUint8Array(KEY).buffer }, toJSON: () => ({}) });
-  it("có subscription đúng key -> true", async () => {
+  it("có subscription đúng key -> valid", async () => {
     const { env, getSubscription } = makeEnv();
     getSubscription.mockResolvedValueOnce(good());
-    expect(await hasValidSubscription(env)).toBe(true);
+    expect(await hasValidSubscription(env)).toBe("valid");
   });
-  it("không có subscription -> false", async () => {
+  it("không có subscription -> invalid", async () => {
     const { env } = makeEnv();
-    expect(await hasValidSubscription(env)).toBe(false);
+    expect(await hasValidSubscription(env)).toBe("invalid");
   });
-  it("sai key -> false", async () => {
+  it("sai key -> invalid", async () => {
     const { env, getSubscription } = makeEnv();
     const bad = urlBase64ToUint8Array(KEY);
     bad[2] ^= 0xff;
     getSubscription.mockResolvedValueOnce({ options: { applicationServerKey: bad.buffer }, toJSON: () => ({}) });
-    expect(await hasValidSubscription(env)).toBe(false);
+    expect(await hasValidSubscription(env)).toBe("invalid");
+  });
+  it("getSubscription ném lỗi -> unknown", async () => {
+    const { env, getSubscription } = makeEnv();
+    getSubscription.mockRejectedValueOnce(new Error("x"));
+    expect(await hasValidSubscription(env)).toBe("unknown");
+  });
+  it("treo quá timeout -> unknown", async () => {
+    vi.useFakeTimers();
+    try {
+      const { env, getSubscription } = makeEnv();
+      getSubscription.mockImplementationOnce(() => new Promise(() => {}));
+      const p = hasValidSubscription(env, 3000);
+      await vi.advanceTimersByTimeAsync(3100);
+      expect(await p).toBe("unknown");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("unsubscribePush", () => {
+  it("gọi unsubscribe trên subscription hiện có", async () => {
+    const { env, getSubscription } = makeEnv();
+    const unsubscribe = vi.fn(async () => true);
+    getSubscription.mockResolvedValueOnce({ unsubscribe, toJSON: () => ({}) });
+    await unsubscribePush(env);
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+  it("unsubscribe ném lỗi -> nuốt lỗi", async () => {
+    const { env, getSubscription } = makeEnv();
+    getSubscription.mockResolvedValueOnce({ unsubscribe: async () => { throw new Error("x"); }, toJSON: () => ({}) });
+    await expect(unsubscribePush(env)).resolves.toBeUndefined();
+  });
+  it("treo quá timeout -> vẫn trả về", async () => {
+    vi.useFakeTimers();
+    try {
+      const { env, getSubscription } = makeEnv();
+      getSubscription.mockImplementationOnce(() => new Promise(() => {}));
+      const p = unsubscribePush(env, 3000);
+      await vi.advanceTimersByTimeAsync(3100);
+      await expect(p).resolves.toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

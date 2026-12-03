@@ -31,6 +31,7 @@ import {
   hasValidSubscription,
   registerServiceWorker,
   subscribeForPush,
+  unsubscribePush,
   watchNotificationPermission,
   type PushEnv,
 } from "@/lib/push";
@@ -48,6 +49,7 @@ type PushUiState =
   | "granted"
   | "denied"
   | "unsupported"
+  | "subscribe-failed"
   | "ios-needs-install"
   | "no-vapid-key";
 
@@ -65,6 +67,10 @@ function readPushSentFlag(linkId: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function __resetPushSentMemoryForTests(): void {
+  pushSentMemory.clear();
 }
 
 function writePushSentFlag(linkId: string, sent: boolean): void {
@@ -106,12 +112,22 @@ function PairedPushNotice({ state, sent }: { state: PushUiState; sent: boolean }
       </Alert>
     );
   }
-  if (sent) {
+  if (sent && state === "granted") {
     return (
       <Alert variant="safe">
         <CheckCircle size={16} weight="fill" aria-hidden="true" />
         <AlertDescription>
           Đã bật thông báo khẩn cho kết nối này. Bạn vẫn nhận được cảnh báo khi đóng tab.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "subscribe-failed") {
+    return (
+      <Alert variant="caution">
+        <AlertDescription>
+          Chưa đăng ký được thông báo trên trình duyệt này. Bạn có thể thử ghép đôi lại sau; hiện
+          hãy giữ tab mở hoặc dùng số điện thoại dự phòng.
         </AlertDescription>
       </Alert>
     );
@@ -260,8 +276,8 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
     let cancelled = false;
     const env = getBrowserPushEnv();
     if (!env) return;
-    void hasValidSubscription(env).then((ok) => {
-      if (cancelled || ok) return;
+    void hasValidSubscription(env).then((check) => {
+      if (cancelled || check !== "invalid") return;
       writePushSentFlag(linkId, false);
       setPushSent(false);
     });
@@ -284,7 +300,7 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
     if (after) {
       const next = derivePushState(after);
       // Đã cấp quyền nhưng không có subscription dùng được (vd host ngoài allowlist).
-      setPushState(!sub && next === "granted" ? "unsupported" : next);
+      setPushState(!sub && next === "granted" ? "subscribe-failed" : next);
     }
     return sub;
   };
@@ -497,6 +513,9 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
             size="sm"
             onClick={() => {
               if (guardianSession) writePushSentFlag(guardianSession.linkId, false);
+              // Máy dùng chung không được nhận tiếp cảnh báo có nhãn người vay.
+              const env = getBrowserPushEnv();
+              if (env) void unsubscribePush(env).catch(() => {});
               setGuardianSession(null);
               setActiveAlert(null);
               toast.info("Đã ngắt phiên bảo hộ trên máy này.");

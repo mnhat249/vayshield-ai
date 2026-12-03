@@ -1,15 +1,17 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { GuardianWorkbench } from "@/features/guardian/guardian-workbench";
+import { GuardianWorkbench, __resetPushSentMemoryForTests } from "@/features/guardian/guardian-workbench";
 import { useVayShieldStore } from "@/stores/useVayShieldStore";
 
+const mockCalls = vi.hoisted(() => ({ n: 0 }));
 const confirm = vi.hoisted(() => vi.fn());
 const push = vi.hoisted(() => ({
   support: "supported" as string,
   perm: "default" as string,
   sub: null as unknown,
   hang: false,
-  valid: true,
+  valid: "valid" as string,
+  unsub: (async () => {}) as (...a: unknown[]) => Promise<void>,
   slowMs: 0,
 }));
 
@@ -27,8 +29,9 @@ vi.mock("@/lib/push", () => ({
   getPushSupport: () => push.support,
   getPermissionState: () => push.perm,
   registerServiceWorker: vi.fn(async () => true),
-  subscribeForPush: vi.fn(() => new Promise((r) => setTimeout(() => r(push.sub), push.slowMs))),
+  subscribeForPush: vi.fn(() => { mockCalls.n += 1; return new Promise((r) => setTimeout(() => { if (push.sub) push.perm = "granted"; r(push.sub); }, push.slowMs)); }),
   hasValidSubscription: vi.fn(async () => push.valid),
+  unsubscribePush: (...a: unknown[]) => push.unsub(...a),
   watchNotificationPermission: () => () => {},
 }));
 
@@ -40,6 +43,7 @@ const SUB = {
 beforeEach(() => {
   useVayShieldStore.getState().resetAllLocalData();
   useVayShieldStore.getState().setGuardianSession(null);
+  mockCalls.n = 0;
   confirm.mockReset();
   confirm.mockResolvedValue({
     link_id: "l1",
@@ -52,7 +56,9 @@ beforeEach(() => {
   push.perm = "default";
   push.sub = SUB;
   push.hang = false;
-  push.valid = true;
+  push.valid = "valid";
+  push.unsub = async () => {};
+  __resetPushSentMemoryForTests();
   push.slowMs = 0;
   window.localStorage.clear();
 });
@@ -188,7 +194,7 @@ describe("Guardian + Web Push: trung thực sau ghép đôi", () => {
 
   it("có cờ sent nhưng subscription không còn/sai key -> coi như chưa bật", async () => {
     push.perm = "granted";
-    push.valid = false;
+    push.valid = "invalid";
     window.localStorage.setItem("vayshield.guardian.push-sent.l1", "1");
     useVayShieldStore.getState().setGuardianSession({
       linkId: "l1", guardianAlias: "a", borrowerDisplayLabel: "Mẹ", token: "t", expiresAt: "2030-01-01T00:00:00Z",
@@ -229,5 +235,64 @@ describe("Guardian + Web Push: trung thực sau ghép đôi", () => {
     push.perm = "default";
     render(<GuardianWorkbench />);
     expect(await screen.findByText(/trình duyệt sẽ hỏi quyền/i)).toBeInTheDocument();
+  });
+});
+
+describe("Guardian + Web Push: vòng 3", () => {
+  const session = {
+    linkId: "l1", guardianAlias: "a", borrowerDisplayLabel: "Mẹ", token: "t", expiresAt: "2030-01-01T00:00:00Z",
+  };
+
+  it("Thoát -> gọi unsubscribePush; unsubscribe ném lỗi vẫn thoát được", async () => {
+    const unsub = vi.fn(async () => { throw new Error("x"); });
+    push.unsub = unsub;
+    await pair();
+    await screen.findByText(/Đã bật thông báo khẩn/i);
+    fireEvent.click(screen.getByRole("button", { name: /Thoát/i }));
+    expect(unsub).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("button", { name: /Kết nối bảo hộ/i })).toBeInTheDocument();
+  });
+
+  it("quyền đổi về default sau khi ghép đôi -> không còn báo 'Đã bật'", async () => {
+    push.perm = "default";
+    window.localStorage.setItem("vayshield.guardian.push-sent.l1", "1");
+    useVayShieldStore.getState().setGuardianSession(session);
+    render(<GuardianWorkbench />);
+    expect(await screen.findByText(/chưa bật cho kết nối này/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Đã bật thông báo khẩn/i)).toBeNull();
+  });
+
+  it("hasValidSubscription 'unknown' -> giữ cờ, vẫn báo đã bật", async () => {
+    push.perm = "granted";
+    push.valid = "unknown";
+    window.localStorage.setItem("vayshield.guardian.push-sent.l1", "1");
+    useVayShieldStore.getState().setGuardianSession(session);
+    render(<GuardianWorkbench />);
+    expect(await screen.findByText(/Đã bật thông báo khẩn/i)).toBeInTheDocument();
+    await waitFor(() => expect(window.localStorage.getItem("vayshield.guardian.push-sent.l1")).toBe("1"));
+  });
+
+  it("'invalid' -> xoá cờ", async () => {
+    push.perm = "granted";
+    push.valid = "invalid";
+    window.localStorage.setItem("vayshield.guardian.push-sent.l1", "1");
+    useVayShieldStore.getState().setGuardianSession(session);
+    render(<GuardianWorkbench />);
+    await waitFor(() => expect(window.localStorage.getItem("vayshield.guardian.push-sent.l1")).toBeNull());
+  });
+
+  it("chặn mất user activation: subscribeForPush được gọi ngay sau click, trước mọi await", async () => {
+    render(<GuardianWorkbench initialCode="K7M9P2" />);
+    fireEvent.click(screen.getByRole("button", { name: /Kết nối bảo hộ/i }));
+    expect(mockCalls.n).toBe(1);
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+  });
+
+  it("đã cấp quyền nhưng không đăng ký được -> thông báo trung tính, không phải 'chưa hỗ trợ'", async () => {
+    push.sub = null;
+    push.perm = "granted";
+    await pair();
+    expect(await screen.findByText(/Chưa đăng ký được thông báo/i)).toBeInTheDocument();
+    expect(screen.queryByText(/chưa hỗ trợ/i)).toBeNull();
   });
 });

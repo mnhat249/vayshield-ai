@@ -50,7 +50,7 @@ export const PUSH_ALLOWED_HOST_SUFFIXES = [
 
 export function isAllowedPushEndpoint(endpoint: string): boolean {
   // Chỉ ASCII in được, không backslash: tránh khác biệt phân tích URL giữa trình duyệt và backend.
-  if (/[^\x21-\x7e]/.test(endpoint) || endpoint.includes("\\")) return false;
+  if (/[^\x21-\x7e]/.test(endpoint) || endpoint.includes("\\") || endpoint.includes("%")) return false;
   try {
     const u = new URL(endpoint);
     if (u.protocol !== "https:" || u.port !== "" || u.username || u.password) return false;
@@ -190,20 +190,54 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
   });
 }
 
-/** Kiểm tra subscription hiện có còn và đúng key VAPID hiện tại (không tạo mới, không xin quyền). */
-export async function hasValidSubscription(env: PushEnv, timeoutMs = 3_000): Promise<boolean> {
+const TIMED_OUT = Symbol("timed-out");
+
+function raceTimeout<T>(p: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
+  return withTimeout(
+    p.then((v) => ({ v })),
+    ms
+  ).then((r) => (r === null ? TIMED_OUT : r.v));
+}
+
+export type SubscriptionCheck = "valid" | "invalid" | "unknown";
+
+/**
+ * Đối chiếu subscription hiện có với key VAPID hiện tại (không tạo mới, không xin quyền).
+ * invalid = không có hoặc sai key; unknown = timeout/lỗi (không được coi là mất).
+ */
+export async function hasValidSubscription(env: PushEnv, timeoutMs = 3_000): Promise<SubscriptionCheck> {
   const sw = env.serviceWorker;
   const vapid = env.vapidPublicKey;
-  if (!sw || !vapid || getPushSupport(env) !== "supported") return false;
+  if (!sw || !vapid || getPushSupport(env) !== "supported") return "unknown";
   try {
-    const found = await withTimeout(
+    const found = await raceTimeout(
       sw.ready.then((r) => r.pushManager.getSubscription()),
       timeoutMs
     );
-    if (!found) return false;
-    return sameKey(found.options?.applicationServerKey, urlBase64ToUint8Array(vapid));
+    if (found === TIMED_OUT) return "unknown";
+    if (!found) return "invalid";
+    return sameKey(found.options?.applicationServerKey, urlBase64ToUint8Array(vapid))
+      ? "valid"
+      : "invalid";
   } catch {
-    return false;
+    return "unknown";
+  }
+}
+
+/** Huỷ đăng ký push trên trình duyệt này (khi Thoát). Nuốt lỗi, có timeout ngắn. */
+export async function unsubscribePush(env: PushEnv, timeoutMs = 3_000): Promise<void> {
+  const sw = env.serviceWorker;
+  if (!sw) return;
+  try {
+    await raceTimeout(
+      sw.ready.then(async (r) => {
+        const sub = await r.pushManager.getSubscription();
+        await sub?.unsubscribe?.();
+      }),
+      timeoutMs
+    );
+  } catch {
+    // bỏ qua: Thoát vẫn phải thành công
   }
 }
 
