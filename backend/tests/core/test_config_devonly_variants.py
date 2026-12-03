@@ -37,7 +37,7 @@ def test_ec_ops_dev_only_variants_detected(value: str) -> None:
 
 
 def test_ec_ops_no_false_positive_on_random_keys() -> None:
-    for _ in range(200):
+    for _ in range(1000):
         assert not _looks_dev_only(SecretStr(secrets.token_urlsafe(32)))
         assert not _looks_dev_only(SecretStr(base64.b64encode(secrets.token_bytes(32)).decode()))
         assert not _looks_dev_only(SecretStr(secrets.token_hex(32)))
@@ -50,3 +50,70 @@ def test_ec_ops_error_names_variable_not_value() -> None:
     text = str(exc.value)
     assert "JWT_OPS_SECRET" in text
     assert secret not in text
+
+
+_GUARDED = [
+    "kms_master_kek",
+    "kms_master_kek_prev",
+    "pepper_b2b_phone",
+    "pepper_b2b_phone_prev",
+    "pepper_mule_account",
+    "pepper_mule_account_prev",
+    "ed25519_policy_private_key",
+    "jwt_ops_secret",
+    "sandbox_vip_code",
+    "judge_ops_quick_login_code",
+    "vapid_private_key",
+    "sms_api_key",
+    "email_api_key",
+]
+
+
+def _leaks(text: str, value: str) -> bool:
+    return any(value[i : i + 6] in text for i in range(len(value) - 5))
+
+
+@pytest.mark.parametrize("field", _GUARDED)
+@pytest.mark.parametrize("position", ["first", "middle", "last", "env"])
+def test_ec_ops_validation_error_never_echoes_secret(
+    field: str, position: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """EC-OPS: ValidationError (str/repr) không chứa bất kỳ đoạn >=6 ký tự nào của bí mật."""
+    value = "dev-only-" + secrets.token_urlsafe(16)
+    others: dict[str, object] = {"log_level": "INFO", "app_version": "9.9.9"}
+    if position == "env":
+        monkeypatch.setenv(field.upper(), value)
+        kwargs: dict[str, object] = {"app_env": AppEnv.STAGING, **others}
+    elif position == "first":
+        kwargs = {field: value, "app_env": AppEnv.STAGING, **others}
+    elif position == "middle":
+        kwargs = {"app_env": AppEnv.STAGING, field: value, **others}
+    else:
+        kwargs = {"app_env": AppEnv.STAGING, **others, field: value}
+    with pytest.raises(ValidationError) as exc:
+        Settings(**kwargs)  # type: ignore[arg-type]
+    for text in (str(exc.value), repr(exc.value)):
+        assert field.upper() in text
+        assert not _leaks(text, value[len("dev-only-") - 1 :])  # bỏ tiền tố trùng câu lỗi
+        assert value not in text
+
+
+def test_ec_ops_other_validation_errors_keep_field_name() -> None:
+    with pytest.raises(ValidationError) as exc:
+        Settings(db_pool_size=0)
+    assert "db_pool_size" in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "dеv-only-key-0123456789",
+        "dev-оnly-key-0123456789",
+        "chаnge-me-0123456789abc",
+        "dev-onlу-0123456789abcdef",
+        "plаceholder-0123456789",
+        "dεv-οnly-0123456789abc",
+    ],
+)
+def test_ec_ops_cyrillic_greek_lookalikes_detected(value: str) -> None:
+    assert _looks_dev_only(SecretStr(value))

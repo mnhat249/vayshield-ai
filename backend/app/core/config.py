@@ -46,9 +46,46 @@ _DEV_ONLY_MARKERS = (
 _MAX_DECODE_DEPTH = 4
 
 
+_CONFUSABLES = str.maketrans(
+    {
+        "\u0430": "a",
+        "\u0435": "e",
+        "\u043e": "o",
+        "\u0440": "p",
+        "\u0441": "c",
+        "\u0443": "y",
+        "\u0445": "x",
+        "\u0456": "i",
+        "\u0458": "j",
+        "\u0455": "s",
+        "\u0501": "d",
+        "\u04bb": "h",
+        "\u051d": "w",
+        "\u043a": "k",
+        "\u0442": "t",
+        "\u043c": "m",
+        "\u0475": "v",
+        "\u0261": "g",
+        "\u03bd": "v",
+        "\u03bf": "o",
+        "\u03c1": "p",
+        "\u03b5": "e",
+        "\u03b1": "a",
+        "\u03b9": "i",
+        "\u03ba": "k",
+        "\u03c4": "t",
+        "\u03c5": "u",
+        "\u03c7": "x",
+        "\u03b7": "n",
+        "\u03bc": "u",
+    }
+)  # Cyrillic/Greek trông giống Latin (giữ đồng bộ với infra/scripts/preflight.py)
+
+
 def _fold(text: str) -> str:
     """NFKC (fullwidth/lookalike → ASCII), lower, bỏ mọi ký tự không phải chữ/số."""
-    return "".join(ch for ch in unicodedata.normalize("NFKC", text).casefold() if ch.isalnum())
+    folded = unicodedata.normalize("NFKC", text).casefold().translate(_CONFUSABLES)
+    return "".join(ch for ch in folded if ch.isalnum())
 
 
 _FOLDED_MARKERS = tuple(_fold(m) for m in _DEV_ONLY_MARKERS)
@@ -114,6 +151,7 @@ class Settings(BaseSettings):
         env_file=None,
         case_sensitive=False,
         extra="ignore",
+        hide_input_in_errors=True,  # ValidationError không in input_value (có thể chứa bí mật)
     )
 
     # --- Ứng dụng ---------------------------------------------------------
