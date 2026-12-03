@@ -22,6 +22,7 @@ import { useGuardianWebSocket } from "@/hooks/useGuardianWebSocket";
 import { useJourneyBootstrap } from "@/hooks/useJourneyBootstrap";
 import { useVietnameseVoice } from "@/hooks/useVietnameseVoice";
 import type { BorrowerAuthOptions } from "@/lib/api-client";
+import { useEscalationStore } from "@/stores/useEscalationStore";
 import { useVayShieldStore } from "@/stores/useVayShieldStore";
 import { cn } from "@/lib/utils";
 import { ROLE_LINKS } from "./role-links";
@@ -73,6 +74,9 @@ export function BorrowerShell({ children, hasCompletedAudit = false }: BorrowerS
   const auth: BorrowerAuthOptions = { dailyWageVnd, consents };
   const { speak } = useVietnameseVoice(auth);
 
+  const receiveEscalationAck = useEscalationStore((s) => s.receiveAck);
+  const receiveEscalationFallback = useEscalationStore((s) => s.receiveFallback);
+
   const isShieldArmed = Boolean(shieldSessionId) && hsmState !== "S0_IDLE";
 
   // Kênh WebSocket 2 chiều nhận Thẻ Giải cứu từ Người thân
@@ -87,8 +91,14 @@ export function BorrowerShell({ children, hasCompletedAudit = false }: BorrowerS
       });
       void speak(card.tts_script_vi || card.message_vi, { force: true });
     },
-    onEscalationAck: (ack) => toast.success(ack.message_vi),
-    onEscalationFallback: (fb) => toast.info(fb.message_vi),
+    onEscalationAck: (ack) => {
+      receiveEscalationAck(ack);
+      toast.success(ack.message_vi);
+    },
+    onEscalationFallback: (fb) => {
+      receiveEscalationFallback(fb);
+      toast.info(fb.message_vi);
+    },
   });
 
   const navItems = [

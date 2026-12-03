@@ -12,6 +12,7 @@ import {
   SpinnerGap,
   WarningOctagon,
 } from "@phosphor-icons/react";
+import { EscalationTimeline } from "@/components/craft/escalation-timeline";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -38,6 +39,7 @@ import {
 } from "@/lib/microcopy";
 import type { EvaluateResponseResult } from "@/lib/sse-types";
 import { cn } from "@/lib/utils";
+import { useEscalationStore } from "@/stores/useEscalationStore";
 import { useVayShieldStore } from "@/stores/useVayShieldStore";
 
 const COOLDOWN_MS = 15_000;
@@ -71,6 +73,11 @@ export function ShieldInterceptionModal({
   const [isEscalating, setIsEscalating] = useState(false);
   const [evalResult, setEvalResult] = useState<EvaluateResponseResult | null>(null);
   const [escalatedInfo, setEscalatedInfo] = useState<string | null>(null);
+  const [escalationId, setEscalationId] = useState<string | null>(null);
+  const startEscalation = useEscalationStore((s) => s.startEscalation);
+  const escalationRecord = useEscalationStore((s) =>
+    escalationId ? s.records[escalationId] : undefined
+  );
 
   const openedAtRef = useRef<number>(0);
 
@@ -178,6 +185,7 @@ export function ShieldInterceptionModal({
         typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
           ? `esc-${crypto.randomUUID()}`
           : `esc-${Date.now()}`;
+      const occurredAt = new Date().toISOString();
       const res = await escalateShieldEmergency(
         {
           session_id: activeSessionId,
@@ -185,11 +193,13 @@ export function ShieldInterceptionModal({
           hsm_state: evalResult?.next_hsm_state ?? "S7_ESCALATED_SCAM_CONFIRMED",
           detected_axes: evalResult?.detected_axes?.map((a) => a.axis) ?? ["C7"],
           client_event_id: eventId,
-          occurred_at: new Date().toISOString(),
+          occurred_at: occurredAt,
         },
         auth
       );
       if (res.guardians_targeted > 0) {
+        startEscalation(res.escalation_id, occurredAt);
+        setEscalationId(res.escalation_id);
         setEscalatedInfo(
           `Đã gửi báo động khẩn cấp tới ${res.guardians_targeted} người thân (không tiết lộ số tiền vay).`
         );
@@ -389,6 +399,8 @@ export function ShieldInterceptionModal({
             <AlertDescription className="text-sm text-foreground">{escalatedInfo}</AlertDescription>
           </Alert>
         )}
+
+        {escalationRecord && <EscalationTimeline record={escalationRecord} />}
 
         <Separator />
 

@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   BellRinging,
   CheckCircle,
+  MoonStars,
   PhoneCall,
   SignOut,
   SpinnerGap,
@@ -22,6 +23,14 @@ import {
   confirmFamilyPairing,
   sendGuardianRescueCard,
 } from "@/lib/api-client";
+import {
+  digestFromStaleAlert,
+  formatClock,
+  formatLatency,
+  isStaleAlert,
+  mergeAlertDigest,
+  type EscalationRecord,
+} from "@/lib/escalation-timeline";
 import { ONTOLOGY_AXIS_PLAIN_VI } from "@/lib/microcopy";
 import { cleanPairingCode, isValidPairingCode } from "@/lib/pairing-code";
 import type {
@@ -30,16 +39,29 @@ import type {
   RescueCardType,
 } from "@/lib/sse-types";
 import { useVayShieldStore } from "@/stores/useVayShieldStore";
+import { EscalationTimeline } from "@/components/craft/escalation-timeline";
 
 interface GuardianWorkbenchProps {
   initialCode?: string;
+  /** `/guardian?esc=<id>`: trang được mở từ thông báo đẩy của báo động này. */
+  pushEscalationId?: string | null;
+}
+
+interface RescueReceipt {
+  at: string;
+  latencyMs: number;
+  deliveredVia: string[];
+  queued: boolean;
 }
 
 /**
  * Cổng người thân (/guardian): nhập mã ghép đôi, nhận báo động qua WebSocket
  * và gửi thẻ giải cứu lên máy người vay.
  */
-export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) {
+export function GuardianWorkbench({
+  initialCode = "",
+  pushEscalationId = null,
+}: GuardianWorkbenchProps) {
   const guardianSession = useVayShieldStore((s) => s.guardianSession);
   const setGuardianSession = useVayShieldStore((s) => s.setGuardianSession);
 
@@ -51,7 +73,17 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
   const [activeAlert, setActiveAlert] = useState<EmergencyAlertPayload | null>(null);
   const [staleDigest, setStaleDigest] = useState<AlertDigestPayload | null>(null);
   const [isSendingRescue, setIsSendingRescue] = useState(false);
-  const [rescueDeliveredAt, setRescueDeliveredAt] = useState<string | null>(null);
+  const [rescueReceipt, setRescueReceipt] = useState<RescueReceipt | null>(null);
+  const [escalations, setEscalations] = useState<Record<string, EscalationRecord>>({});
+
+  const patchEscalation = (id: string, patch: Partial<EscalationRecord>, raisedAt?: string) =>
+    setEscalations((prev) => {
+      const base: EscalationRecord = prev[id] ?? {
+        escalationId: id,
+        raisedAt: raisedAt ?? new Date().toISOString(),
+      };
+      return { ...prev, [id]: { ...base, ...patch } };
+    });
 
   const { speak } = useVietnameseVoice();
 
@@ -66,8 +98,23 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
     enabled: Boolean(guardianSession?.token),
     guardianToken: guardianSession?.token ?? null,
     onEmergencyAlert: (alert) => {
+      // S2-EC45: tin cũ > 45 phút (vd. máy mất mạng cả buổi) KHÔNG rung chuông SOS giữa đêm,
+      // chỉ gom vào bản tin tóm tắt im lặng.
+      if (isStaleAlert(alert.raised_at, Date.now())) {
+        setStaleDigest((prev) => mergeAlertDigest(prev, digestFromStaleAlert(alert)));
+        return;
+      }
       setActiveAlert(alert);
-      setRescueDeliveredAt(null);
+      setRescueReceipt(null);
+      patchEscalation(
+        alert.escalation_id,
+        {
+          raisedAt: alert.raised_at,
+          wsDeliveredAt: new Date().toISOString(),
+          openedFromPush: pushEscalationId === alert.escalation_id,
+        },
+        alert.raised_at
+      );
       if (typeof navigator !== "undefined" && "vibrate" in navigator) {
         navigator.vibrate([300, 150, 300, 150, 500]);
       }
@@ -80,8 +127,17 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
         { force: true }
       );
     },
-    onAlertDigest: (digest) => setStaleDigest(digest),
+    onAlertAckSent: (escalationId, sentAtIso) => {
+      const me = guardianSession?.guardianAlias?.trim();
+      patchEscalation(escalationId, {
+        ackAt: sentAtIso,
+        ackBy: me ? `${me} (bạn)` : "Bạn",
+      });
+    },
+    onAlertDigest: (digest) => setStaleDigest((prev) => mergeAlertDigest(prev, digest)),
   });
+
+  const activeEscalation = activeAlert ? escalations[activeAlert.escalation_id] : undefined;
 
   const handleConfirmPair = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,17 +183,18 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
   const handleSendRescue = async (cardType: RescueCardType) => {
     if (!guardianSession?.token) return;
     setIsSendingRescue(true);
+    const startedAt = performance.now();
     try {
-      await sendGuardianRescueCard(guardianSession.token, {
+      const res = await sendGuardianRescueCard(guardianSession.token, {
         card_type: cardType,
         escalation_id: activeAlert?.escalation_id ?? null,
       });
-      const nowStr = new Date().toLocaleTimeString("vi-VN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
+      setRescueReceipt({
+        at: res.sent_at,
+        latencyMs: Math.round(performance.now() - startedAt),
+        deliveredVia: res.delivered_via ?? [],
+        queued: res.queued,
       });
-      setRescueDeliveredAt(nowStr);
       toast.success("Đã gửi thẻ giải cứu tới máy người thân.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Chưa gửi được thẻ giải cứu.");
@@ -217,6 +274,38 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
   // Trạng thái 2 & 3: màn hình trực và báo động
   const borrowerName = guardianSession.borrowerDisplayLabel || "Người thân";
 
+  const receiptBlock = rescueReceipt && (
+    <Alert variant="safe">
+      <CheckCircle size={16} weight="fill" aria-hidden="true" />
+      <AlertTitle>Đã gửi thẻ giải cứu lúc {formatClock(rescueReceipt.at)}</AlertTitle>
+      <AlertDescription>
+        {rescueReceipt.queued
+          ? `Máy của ${borrowerName} đang mất mạng — thẻ sẽ hiện ngay khi máy kết nối lại.`
+          : `Thẻ đã tới máy của ${borrowerName} sau ${formatLatency(rescueReceipt.latencyMs)}.`}
+      </AlertDescription>
+    </Alert>
+  );
+
+  // S2-EC45: bản tin tóm tắt IM LẶNG (không rung, không đọc to) cho cảnh báo cũ > 45 phút.
+  const digestBlock = staleDigest && (
+    <Alert variant="caution" data-testid="night-digest">
+      <MoonStars size={16} aria-hidden="true" />
+      <AlertTitle>Chế độ đêm · {staleDigest.stale_alert_count} cảnh báo cũ</AlertTitle>
+      <AlertDescription className="space-y-2">
+        <p>{staleDigest.summary_vi}</p>
+        {staleDigest.oldest_raised_at && (
+          <p className="text-sm">
+            Cũ nhất lúc {formatClock(staleDigest.oldest_raised_at)} — đã quá 45 phút nên VayShield
+            không đổ chuông để tránh đánh thức cả nhà.
+          </p>
+        )}
+        <Button type="button" variant="outline" size="sm" onClick={() => setStaleDigest(null)}>
+          Đã xem
+        </Button>
+      </AlertDescription>
+    </Alert>
+  );
+
   return (
     <div className="space-y-8">
       <header className="space-y-2">
@@ -244,6 +333,8 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
             onClick={() => {
               setGuardianSession(null);
               setActiveAlert(null);
+              setEscalations({});
+              setStaleDigest(null);
               toast.info("Đã ngắt phiên bảo hộ trên máy này.");
             }}
           >
@@ -295,6 +386,20 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
               Gửi thẻ &ldquo;Không chuyển tiền, chờ con kiểm tra&rdquo;
             </Button>
           </div>
+
+          {receiptBlock}
+
+          {activeEscalation && <EscalationTimeline record={activeEscalation} />}
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setActiveAlert(null)}
+          >
+            Đã xử lý xong, về màn hình trực
+          </Button>
+          {digestBlock}
         </section>
       ) : (
         <section className="space-y-4">
@@ -327,22 +432,9 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
             </Button>
           </div>
 
-          {rescueDeliveredAt && (
-            <Alert variant="safe">
-              <CheckCircle size={16} weight="fill" aria-hidden="true" />
-              <AlertDescription>
-                Đã gửi thẻ giải cứu lúc {rescueDeliveredAt} tới máy của {borrowerName}.
-              </AlertDescription>
-            </Alert>
-          )}
+          {receiptBlock}
 
-          {staleDigest && (
-            <Alert variant="caution">
-              <AlertDescription>
-                <strong className="font-semibold">Sự kiện gần nhất:</strong> {staleDigest.summary_vi}
-              </AlertDescription>
-            </Alert>
-          )}
+          {digestBlock}
         </section>
       )}
 

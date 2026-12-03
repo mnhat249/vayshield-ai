@@ -29,6 +29,8 @@ interface UseGuardianWebSocketOptions {
   borrowerAuth?: BorrowerAuthOptions;
   guardianToken?: string | null;
   onEmergencyAlert?: (alert: EmergencyAlertPayload) => void;
+  /** Người thân: đã gửi CLIENT_ALERT_ACK (giờ máy, ISO) — để hiện "ai đã xác nhận, lúc nào". */
+  onAlertAckSent?: (escalationId: string, sentAtIso: string) => void;
   onRescueCard?: (card: RescueCardDeliveredPayload) => void;
   onEscalationAck?: (ack: EscalationAcknowledgedPayload) => void;
   onEscalationFallback?: (fb: EscalationFallbackPayload) => void;
@@ -125,6 +127,9 @@ export function useGuardianWebSocket(options: UseGuardianWebSocketOptions) {
             sendFrame("CLIENT_ALERT_ACK", { escalation_id: frame.payload.escalation_id });
           }
           cb.onEmergencyAlert?.(frame.payload);
+          if (cb.role === "GUARDIAN") {
+            cb.onAlertAckSent?.(frame.payload.escalation_id, new Date().toISOString());
+          }
           break;
         case "EVENT_RESCUE_CARD":
           if (cb.role === "BORROWER") {
