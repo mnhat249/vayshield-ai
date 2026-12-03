@@ -31,7 +31,8 @@ interface UseGuardianWebSocketOptions {
   onEmergencyAlert?: (alert: EmergencyAlertPayload) => void;
   /** Người thân: đã gửi CLIENT_ALERT_ACK (giờ máy, ISO) — để hiện "ai đã xác nhận, lúc nào". */
   onAlertAckSent?: (escalationId: string, sentAtIso: string) => void;
-  onRescueCard?: (card: RescueCardDeliveredPayload) => void;
+  /** `sentAt` = `sent_at` của frame (giữ nguyên khi server phát lại thẻ đã xếp hàng — S2-EC45). */
+  onRescueCard?: (card: RescueCardDeliveredPayload, sentAt?: string) => void;
   onEscalationAck?: (ack: EscalationAcknowledgedPayload) => void;
   onEscalationFallback?: (fb: EscalationFallbackPayload) => void;
   onAlertDigest?: (digest: AlertDigestPayload) => void;
@@ -93,9 +94,14 @@ export function useGuardianWebSocket(options: UseGuardianWebSocketOptions) {
     let channel: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== "undefined") {
       channel = new BroadcastChannel(BROADCAST_CHANNEL);
-      channel.onmessage = (evt: MessageEvent<{ kind: string; payload: unknown }>) => {
+      channel.onmessage = (
+        evt: MessageEvent<{ kind: string; payload: unknown; sentAt?: string }>
+      ) => {
         if (evt.data?.kind === "RESCUE_CARD" && callbacksRef.current.role === "BORROWER") {
-          callbacksRef.current.onRescueCard?.(evt.data.payload as RescueCardDeliveredPayload);
+          callbacksRef.current.onRescueCard?.(
+            evt.data.payload as RescueCardDeliveredPayload,
+            evt.data.sentAt
+          );
         }
       };
     }
@@ -136,9 +142,9 @@ export function useGuardianWebSocket(options: UseGuardianWebSocketOptions) {
             sendFrame("CLIENT_RESCUE_CARD_ACK", {
               rescue_card_id: frame.payload.rescue_card_id,
             });
-            channel?.postMessage({ kind: "RESCUE_CARD", payload: frame.payload });
+            channel?.postMessage({ kind: "RESCUE_CARD", payload: frame.payload, sentAt: frame.sent_at });
           }
-          cb.onRescueCard?.(frame.payload);
+          cb.onRescueCard?.(frame.payload, frame.sent_at);
           break;
         case "EVENT_ESCALATION_ACKNOWLEDGED":
           cb.onEscalationAck?.(frame.payload);

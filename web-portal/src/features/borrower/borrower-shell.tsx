@@ -22,6 +22,7 @@ import { useGuardianWebSocket } from "@/hooks/useGuardianWebSocket";
 import { useJourneyBootstrap } from "@/hooks/useJourneyBootstrap";
 import { useVietnameseVoice } from "@/hooks/useVietnameseVoice";
 import type { BorrowerAuthOptions } from "@/lib/api-client";
+import { formatClock, isStaleAlert } from "@/lib/escalation-timeline";
 import { useEscalationStore } from "@/stores/useEscalationStore";
 import { useVayShieldStore } from "@/stores/useVayShieldStore";
 import { cn } from "@/lib/utils";
@@ -84,7 +85,15 @@ export function BorrowerShell({ children, hasCompletedAudit = false }: BorrowerS
     role: "BORROWER",
     enabled: Boolean(linkedGuardian) || Boolean(shieldSessionId),
     borrowerAuth: auth,
-    onRescueCard: (card) => {
+    onRescueCard: (card, sentAt) => {
+      // S2-EC45: thẻ cũ > 45 phút (máy mất mạng lâu, server phát lại khi nối) → không đọc to giữa đêm.
+      if (sentAt && isStaleAlert(sentAt, Date.now())) {
+        toast.info(
+          `Tin nhắn cũ từ ${card.guardian_alias} lúc ${formatClock(sentAt)} (khi máy bạn mất mạng). Hãy gọi lại khi thuận tiện.`,
+          { duration: 8_000 }
+        );
+        return;
+      }
       setIncomingRescueCard(card);
       toast.success(`Tin nhắn khẩn từ ${card.guardian_alias}: ${card.message_vi}`, {
         duration: 12_000,
