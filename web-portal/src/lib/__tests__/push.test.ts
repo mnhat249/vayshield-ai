@@ -114,6 +114,17 @@ describe("subscribeForPush", () => {
     const { env } = makeEnv({ sub: { toJSON: () => ({ endpoint: "https://a.example.com/aaaa" }) } });
     expect(await subscribeForPush(env)).toBeNull();
   });
+  it.each([
+    ["endpoint 9", "https://a", "p256dh-key-value", "auth-secret-1"],
+    ["endpoint 1001", "https://" + "a".repeat(993), "p256dh-key-value", "auth-secret-1"],
+    ["p256dh 9", "https://a.example.com/aaaa", "a".repeat(9), "auth-secret-1"],
+    ["p256dh 201", "https://a.example.com/aaaa", "a".repeat(201), "auth-secret-1"],
+    ["auth 7", "https://a.example.com/aaaa", "p256dh-key-value", "a".repeat(7)],
+    ["auth 101", "https://a.example.com/aaaa", "p256dh-key-value", "a".repeat(101)],
+  ])("biên độ dài contract: %s -> null", async (_n, endpoint, p256dh, auth) => {
+    const { env } = makeEnv({ sub: { toJSON: () => ({ endpoint, keys: { p256dh, auth } }) } });
+    expect(await subscribeForPush(env)).toBeNull();
+  });
   it("không log endpoint/keys", async () => {
     const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) =>
       vi.spyOn(console, m).mockImplementation(() => {})
@@ -141,6 +152,17 @@ describe("safeOpenPath", () => {
       expect(safeOpenPath(v)).toBe("/guardian");
     }
   );
+  it.each(["/\t/evil.example", "/\n/evil.example", "/\r/evil.example", "/\u0000/evil", "/\u007f/evil", " /guardian", "/guardian "])(
+    "open redirect qua ký tự điều khiển/khoảng trắng %j -> /guardian",
+    (v) => {
+      expect(safeOpenPath(v)).toBe("/guardian");
+    }
+  );
+  it("/%2F%2Fevil.example vẫn cùng origin nên được giữ", () => {
+    const p = "/%2F%2Fevil.example";
+    expect(safeOpenPath(p)).toBe(p);
+    expect(new URL(p, "https://app.example").origin).toBe("https://app.example");
+  });
   it("giữ đường dẫn tương đối hợp lệ", () => {
     const p = "/guardian?esc=3f2b8c1e-1111-4222-8333-444455556666";
     expect(safeOpenPath(p)).toBe(p);
@@ -152,6 +174,38 @@ describe("safeOpenPath", () => {
     expect(sw).toContain('startsWith("//")');
     expect(sw).toContain('includes("\\\\")');
     expect(sw).toMatch(/safeOpenPath\(/);
+    expect(sw).toContain("\\u0000-\\u001f\\u007f");
+    expect(sw).toContain(".origin !== origin");
+  });
+  it("chạy THẬT sw.js trong vm: notificationclick với open_path độc chỉ mở URL cùng origin", async () => {
+    const vm = await import("node:vm");
+    const sw = readFileSync(path.resolve(__dirname, "../../../public/sw.js"), "utf8");
+    const origin = "https://app.example";
+    const handlers: Record<string, (e: unknown) => void> = {};
+    const opened: string[] = [];
+    const navigated: string[] = [];
+    const self = {
+      location: { origin },
+      addEventListener: (n: string, h: (e: unknown) => void) => { handlers[n] = h; },
+      clients: {
+        matchAll: async () => [{ url: origin + "/x", navigate: (u: string) => navigated.push(u), focus: async () => {} }],
+        openWindow: async (u: string) => { opened.push(u); },
+        claim: async () => {},
+      },
+      registration: { showNotification: async () => {} },
+      skipWaiting: () => {},
+    };
+    vm.runInNewContext(sw, { self, URL });
+    const evil = ["https://evil.example", "//evil.example", "/\t/evil.example", "/\n/evil.example", "/\r/evil.example", "/\\evil", "/guardian?esc=1"];
+    for (const open_path of evil) {
+      let p: Promise<unknown> = Promise.resolve();
+      handlers.notificationclick({ notification: { close() {}, data: { open_path } }, waitUntil: (x: Promise<unknown>) => { p = x; } });
+      await p;
+    }
+    expect(navigated.length).toBe(evil.length);
+    for (const u of [...navigated, ...opened]) expect(new URL(u).origin).toBe(origin);
+    expect(navigated.slice(0, 6).every((u) => u === origin + "/guardian")).toBe(true);
+    expect(navigated[6]).toBe(origin + "/guardian?esc=1");
   });
 });
 

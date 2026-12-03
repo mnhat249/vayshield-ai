@@ -33,9 +33,15 @@ export interface PushEnv {
 export const GUARDIAN_PATH = "/guardian";
 
 /** Chỉ cho phép đường dẫn tương đối cùng origin; còn lại về /guardian. */
-export function safeOpenPath(path: unknown): string {
+export function safeOpenPath(path: unknown, origin: string = "https://app.invalid"): string {
   if (typeof path !== "string" || path.length === 0) return GUARDIAN_PATH;
+  if (/[\u0000-\u001f\u007f]/.test(path) || path !== path.trim()) return GUARDIAN_PATH;
   if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) {
+    return GUARDIAN_PATH;
+  }
+  try {
+    if (new URL(path, origin).origin !== origin) return GUARDIAN_PATH;
+  } catch {
     return GUARDIAN_PATH;
   }
   return path;
