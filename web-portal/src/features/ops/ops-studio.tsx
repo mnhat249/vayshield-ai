@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Command } from "cmdk";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
@@ -15,6 +15,7 @@ import {
   SignOut,
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
+import { ApiClientError } from "@/lib/api-client";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -68,7 +69,7 @@ function buildOfflineSimulatedDossier(
         : null,
       simo_dossier_status: node.simo_dossier_status,
       distinct_device_quorum: node.distinct_device_quorum,
-      cluster_label: cluster.campaign_label,
+      cluster_label: stripSimulatedLabel(cluster.campaign_label),
       evidence: [
         {
           channel: "VIETQR_CRYPTO_DECODED",
@@ -170,17 +171,26 @@ export function OpsStudio() {
   });
 
   /**
-   * Mở phiên Ops: luôn gọi backend thật (judge_quick_login). Mã lấy từ ô nhập, hoặc từ
-   * NEXT_PUBLIC_JUDGE_OPS_CODE nếu môi trường demo có cấu hình. Backend từ chối/lỗi mạng
-   * thì mới rơi về chế độ mô phỏng và nói rõ điều đó (EC-OPS16).
+   * Mở phiên Ops. Mã giám khảo CHỈ đến từ người dùng (ô nhập hoặc fragment `#judge=<mã>`),
+   * không bao giờ nhúng vào bundle. Không có mã -> vào thẳng chế độ mô phỏng có thông báo,
+   * không gọi /ops/auth/token (tránh 401 biết trước và tiêu rate-limit). Có mã mà backend từ
+   * chối -> báo lỗi thật, giữ khóa, không âm thầm chuyển sang mô phỏng.
    */
-  const startSession = async (typedCode: string) => {
-    const code = typedCode.trim() || process.env.NEXT_PUBLIC_JUDGE_OPS_CODE?.trim() || "";
+  const startSession = async (rawCode: string) => {
+    const code = rawCode.trim();
+    if (!code) {
+      setSimulationMode(true);
+      setSimulationReason(
+        "Bạn chưa nhập mã tác nghiệp nên đang xem dữ liệu mô phỏng, chưa phải dữ liệu thật từ máy chủ. Nhập mã tác nghiệp để xem dữ liệu thật."
+      );
+      toast.info("Đã mở Fraud Ops Studio ở chế độ mô phỏng.");
+      return;
+    }
     setIsLoggingIn(true);
     try {
       const res = await loginOpsToken({
         grant_type: "judge_quick_login",
-        judge_access_code: code || undefined,
+        judge_access_code: code,
       });
       setSession({
         accessToken: res.access_token,
@@ -193,20 +203,43 @@ export function OpsStudio() {
       setSimulationReason(null);
       toast.success("Đăng nhập Fraud Ops Studio thành công!");
     } catch (err) {
-      if (typedCode.trim()) {
-        // Người dùng đã nhập mã: báo lỗi thật, không âm thầm chuyển sang mô phỏng.
-        toast.error(err instanceof Error ? err.message : "Mã truy cập chưa hợp lệ.");
+      if (err instanceof ApiClientError && err.status < 500) {
+        // Máy chủ trả lời và từ chối (mã sai/hết hạn/quá nhiều lần): báo thật, giữ khóa.
+        toast.error(err.message || "Mã truy cập chưa hợp lệ.");
         return;
       }
+      // Không tới được máy chủ (mạng/5xx): nói rõ đang xem mô phỏng (EC-OPS16).
       setSimulationMode(true);
       setSimulationReason(
-        "Chưa kết nối được máy chủ vận hành hoặc chưa có mã giám khảo, nên đang hiển thị dữ liệu mô phỏng. Nhập mã tác nghiệp để xem dữ liệu thật."
+        "Chưa kết nối được máy chủ vận hành nên đang hiển thị dữ liệu mô phỏng, chưa phải dữ liệu thật. Thử đăng nhập lại bằng mã tác nghiệp khi có mạng."
       );
       toast.info("Đã mở Fraud Ops Studio ở chế độ mô phỏng.");
     } finally {
       setIsLoggingIn(false);
     }
   };
+
+  // Mã qua fragment `/workspace#judge=<mã>`: fragment không gửi lên server; đọc xong xoá ngay.
+  const fragmentHandled = useRef(false);
+  useEffect(() => {
+    if (fragmentHandled.current || typeof window === "undefined") return;
+    fragmentHandled.current = true;
+    const match = /^#judge=(.+)$/.exec(window.location.hash);
+    if (!match) return;
+    let code = match[1];
+    try {
+      code = decodeURIComponent(code);
+    } catch {
+      // giữ nguyên chuỗi thô nếu không giải mã được
+    }
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${window.location.search}`
+    );
+    void startSession(code);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

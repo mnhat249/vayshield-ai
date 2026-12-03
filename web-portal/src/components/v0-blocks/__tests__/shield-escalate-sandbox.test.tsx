@@ -22,7 +22,7 @@ import { useVayShieldStore } from "@/stores/useVayShieldStore";
 
 const AUTH_MSG = "Thiếu hoặc sai thông tin xác thực";
 
-function openModal(sandbox: boolean) {
+function openModal(sandbox: boolean, auth: { sandboxToken?: string } = {}) {
   useVayShieldStore.getState().resetAllLocalData();
   useVayShieldStore.setState({ sandboxMode: sandbox });
   useVayShieldStore.getState().openInterception({
@@ -31,7 +31,7 @@ function openModal(sandbox: boolean) {
     screenShareDetected: false,
     reasonHeadline: "Đang có cuộc gọi lạ",
   });
-  render(<ShieldInterceptionModal auth={{}} onSpeak={vi.fn()} />);
+  render(<ShieldInterceptionModal auth={auth} onSpeak={vi.fn()} />);
 }
 
 beforeEach(() => {
@@ -46,13 +46,35 @@ describe("B6 — báo khẩn trong Sandbox", () => {
       vi.mocked(escalateShieldEmergency).mockRejectedValue(
         new ApiClientError({ status, message: AUTH_MSG })
       );
-      openModal(true);
+      openModal(true, { sandboxToken: "sbx-token" });
       fireEvent.click(screen.getByRole("button", { name: /Báo khẩn cấp cho người thân/i }));
       expect(await screen.findByText(/Dùng thử \(Sandbox\)/)).toBeInTheDocument();
       expect(toastError).not.toHaveBeenCalled();
       expect(screen.queryByText(AUTH_MSG)).not.toBeInTheDocument();
     }
   );
+
+  it("B6: cờ sandboxMode còn dính nhưng request dùng chữ ký thiết bị + 401 -> toast lỗi xác thực", async () => {
+    vi.mocked(escalateShieldEmergency).mockRejectedValue(
+      new ApiClientError({ status: 401, message: AUTH_MSG })
+    );
+    openModal(true, {});
+    fireEvent.click(screen.getByRole("button", { name: /Báo khẩn cấp cho người thân/i }));
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith(AUTH_MSG));
+    expect(screen.queryByText(/Dùng thử \(Sandbox\)/)).not.toBeInTheDocument();
+  });
+
+  it("B6: thông điệp sandbox không bảo 'tắt Sandbox' (không có nút) mà chỉ đúng luồng ghép đôi /shield -> /guardian", async () => {
+    vi.mocked(escalateShieldEmergency).mockRejectedValue(
+      new ApiClientError({ status: 401, message: AUTH_MSG })
+    );
+    openModal(true, { sandboxToken: "sbx-token" });
+    fireEvent.click(screen.getByRole("button", { name: /Báo khẩn cấp cho người thân/i }));
+    const msg = await screen.findByText(/Dùng thử \(Sandbox\)/);
+    expect(msg.textContent).toMatch(/\/shield/);
+    expect(msg.textContent).toMatch(/\/guardian/);
+    expect(msg.textContent).not.toMatch(/tắt Sandbox/i);
+  });
 
   it("B6: chế độ thường + 401 vẫn báo lỗi xác thực", async () => {
     vi.mocked(escalateShieldEmergency).mockRejectedValue(

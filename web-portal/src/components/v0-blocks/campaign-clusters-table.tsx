@@ -34,7 +34,9 @@ export const SIMULATED_DATA_LABEL = "[Dữ liệu Mô phỏng Thực tiễn]";
 
 /** Bỏ tiền tố nhãn khỏi tên chiến dịch để nhãn chỉ hiện đúng 1 lần (qua Badge). */
 export function stripSimulatedLabel(text: string): string {
-  return text.split(SIMULATED_DATA_LABEL).join("").replace(/\s+/g, " ").trim();
+  return text.startsWith(SIMULATED_DATA_LABEL)
+    ? text.slice(SIMULATED_DATA_LABEL.length).trim()
+    : text;
 }
 
 const TRAP_LABELS: Record<ScamTrap, string> = {
@@ -80,7 +82,7 @@ export function CampaignClustersTable({
                 <span className="font-medium text-foreground">
                   {stripSimulatedLabel(item.campaign_label)}
                 </span>
-                {(item.is_simulated_seed || item.campaign_label.includes(SIMULATED_DATA_LABEL)) && (
+                {item.is_simulated_seed && (
                   <Badge variant="caution">{SIMULATED_DATA_LABEL}</Badge>
                 )}
               </div>
