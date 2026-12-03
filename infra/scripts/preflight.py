@@ -13,9 +13,70 @@ import base64
 import binascii
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
-PLACEHOLDER = re.compile(r"change-me|changeme|dev-only|example\.invalid", re.IGNORECASE)
+# Giữ đồng bộ với backend/app/core/config.py::_DEV_ONLY_MARKERS (có test tương đương).
+DEV_ONLY_MARKERS = (
+    "dev-only",
+    "change-me",
+    "changeme",
+    "replace-me",
+    "placeholder",
+    "example.invalid",
+    "dummy-secret",
+    "local-dev",
+    "sample-key",
+    "not-for-prod",
+)
+_MAX_DECODE_DEPTH = 4
+
+
+def _fold(text: str) -> str:
+    return "".join(ch for ch in unicodedata.normalize("NFKC", text).casefold() if ch.isalnum())
+
+
+_FOLDED_MARKERS = tuple(_fold(m) for m in DEV_ONLY_MARKERS)
+
+
+def _decoded_variants(data: bytes) -> list[bytes]:
+    out: list[bytes] = []
+    text = data.decode("ascii", "ignore").strip()
+    padded = text + "=" * (-len(text) % 4)
+    for kind in ("b64", "urlb64", "hex"):
+        try:
+            if kind == "b64":
+                decoded = base64.b64decode(padded)
+            elif kind == "urlb64":
+                decoded = base64.urlsafe_b64decode(padded)
+            else:
+                decoded = bytes.fromhex(text)
+        except (binascii.Error, ValueError):
+            continue
+        if decoded and decoded != data:
+            out.append(decoded)
+    return out
+
+
+def looks_dev_only(value: str) -> bool:
+    """Marker dev-only/mẫu (kể cả base64/hex lồng, fullwidth) hoặc chuỗi lặp 1 ký tự >=16."""
+    raw = unicodedata.normalize("NFKC", value).strip()
+    frontier: list[bytes] = [raw.encode("utf-8", "ignore")]
+    for _ in range(_MAX_DECODE_DEPTH):
+        nxt: list[bytes] = []
+        for item in frontier:
+            if len(item) >= 16 and len(set(item)) == 1:
+                return True
+            folded = _fold(item.decode("utf-8", "ignore"))
+            if any(marker in folded for marker in _FOLDED_MARKERS):
+                return True
+            nxt.extend(_decoded_variants(item))
+        frontier = nxt
+        if not frontier:
+            break
+    return False
+
+
 B64_32 = ("KMS_MASTER_KEK", "ED25519_POLICY_PRIVATE_KEY")
 STR_32 = ("PEPPER_B2B_PHONE", "PEPPER_MULE_ACCOUNT", "JWT_OPS_SECRET")
 PASSWORDS = ("DB_ADMIN_PASSWORD", "DB_PASSWORD", "REDIS_PASSWORD")
@@ -52,7 +113,7 @@ def check(env: dict[str, str]) -> list[str]:
         value = env.get(key, "")
         if not value:
             errors.append(f"{key}: thiếu")
-        elif PLACEHOLDER.search(value):
+        elif looks_dev_only(value):
             errors.append(f"{key}: là giá trị mẫu")
         elif not _b64_32(value):
             errors.append(f"{key}: phải là base64 của đúng 32 byte")
@@ -60,7 +121,7 @@ def check(env: dict[str, str]) -> list[str]:
         value = env.get(key, "")
         if not value:
             errors.append(f"{key}: thiếu")
-        elif PLACEHOLDER.search(value):
+        elif looks_dev_only(value):
             errors.append(f"{key}: là giá trị mẫu")
         elif len(value.encode("utf-8")) < 32:
             errors.append(f"{key}: phải >= 32 byte")
@@ -68,7 +129,7 @@ def check(env: dict[str, str]) -> list[str]:
         value = env.get(key, "")
         if not value:
             errors.append(f"{key}: thiếu")
-        elif PLACEHOLDER.search(value):
+        elif looks_dev_only(value):
             errors.append(f"{key}: là giá trị mẫu")
     redis_pw = env.get("REDIS_PASSWORD", "")
     if redis_pw and not re.fullmatch(r"[A-Za-z0-9]+", redis_pw):

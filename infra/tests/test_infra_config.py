@@ -346,9 +346,9 @@ def test_preflight_chap_nhan_gia_tri_hop_le_va_bat_loi_dinh_dang() -> None:
     good = {
         "KMS_MASTER_KEK": base64.b64encode(bytes(range(32))).decode(),
         "ED25519_POLICY_PRIVATE_KEY": base64.b64encode(bytes(range(1, 33))).decode(),
-        "PEPPER_B2B_PHONE": "p" * 40,
-        "PEPPER_MULE_ACCOUNT": "q" * 40,
-        "JWT_OPS_SECRET": "j" * 40,
+        "PEPPER_B2B_PHONE": "pEpPeR1b2bPhone9xQ7wLm3Zk8Rt5Vn2Hc4Yd",
+        "PEPPER_MULE_ACCOUNT": "qUaCcOuNt7mUlE4Xw9Lp2Zs6Kd8Fh3Jr5Tb1",
+        "JWT_OPS_SECRET": "jWtOpS5sEcReT8xK2mQ7vL4zN9cB3hD6fG1y",
         "DB_ADMIN_PASSWORD": "Adm1nRealPw",
         "DB_PASSWORD": "AppRealPw1",
         "REDIS_PASSWORD": "RedisRealPw1",
@@ -427,3 +427,34 @@ def _load_script(name: str) -> Any:
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
+
+
+def test_ec_ops_preflight_and_backend_dev_only_guard_equivalent() -> None:
+    """EC-OPS (T04/M1): preflight và backend/app/core/config.py cùng marker + cùng kết luận."""
+    import base64
+    import importlib.util
+    import secrets
+    import sys
+
+    from pydantic import SecretStr
+
+    from app.core import config as cfg
+
+    spec = importlib.util.spec_from_file_location("preflight_mod", INFRA / "scripts" / "preflight.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["preflight_mod"] = mod
+    spec.loader.exec_module(mod)
+    assert tuple(mod.DEV_ONLY_MARKERS) == tuple(cfg._DEV_ONLY_MARKERS)
+    samples = [
+        "xxd e v-onlyxx-0123456789abcdef",
+        "ｄｅｖ－ｏｎｌｙ-0123456789abcdef",
+        b"dev-only-pepper".hex(),
+        base64.b64encode(base64.b64encode(b"prefix-dev-only-secret-xyz")).decode(),
+        "a" * 32,
+        "00" * 32,
+        base64.b64encode(b"\x00" * 32).decode(),
+        "CHANGE_ME_please_0123456789",
+    ] + [secrets.token_urlsafe(32) for _ in range(50)]
+    for s in samples:
+        assert mod.looks_dev_only(s) == cfg._looks_dev_only(SecretStr(s)), "lệch luật"

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import unicodedata
 from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated, Any
@@ -41,32 +42,60 @@ _DEV_ONLY_MARKERS = (
 )
 
 
-def _normalize_marker_bytes(raw: bytes) -> bytes:
-    return raw.lower().replace(b"_", b"-").replace(b" ", b"-")
+_MAX_DECODE_DEPTH = 4
+
+
+def _fold(text: str) -> str:
+    """NFKC (fullwidth/lookalike → ASCII), lower, bỏ mọi ký tự không phải chữ/số."""
+    return "".join(ch for ch in unicodedata.normalize("NFKC", text).casefold() if ch.isalnum())
+
+
+_FOLDED_MARKERS = tuple(_fold(m) for m in _DEV_ONLY_MARKERS)
+
+
+def _decoded_variants(data: bytes) -> list[bytes]:
+    out: list[bytes] = []
+    text = data.decode("ascii", "ignore").strip()
+    padded = text + "=" * (-len(text) % 4)
+    attempts = (
+        lambda: base64.b64decode(padded),
+        lambda: base64.urlsafe_b64decode(padded),
+        lambda: bytes.fromhex(text),
+    )
+    for attempt in attempts:
+        try:
+            decoded = attempt()
+        except (binascii.Error, ValueError):
+            continue
+        if decoded and decoded != data:
+            out.append(decoded)
+    return out
+
+
+def _is_repeated(data: bytes) -> bool:
+    return len(data) >= 16 and len(set(data)) == 1
 
 
 def _looks_dev_only(secret: SecretStr | None) -> bool:
-    """True nếu giá trị (hoặc base64 của nó) chứa dấu hiệu dev-only/mẫu hoặc toàn 0."""
+    """True nếu giá trị (hoặc dạng base64/hex lồng nhau của nó) chứa marker dev-only/mẫu,
+    hoặc là chuỗi >=16 ký tự/byte chỉ lặp 1 ký tự (vd toàn ``0``, toàn ``a``)."""
     if secret is None:
         return False
-    raw = secret.get_secret_value().strip()
-    if len(raw) >= 16 and set(raw) == {"0"}:
-        return True
-    candidates: list[bytes] = [raw.encode("utf-8", "ignore")]
-    for decoder in (base64.b64decode, base64.urlsafe_b64decode):
-        try:
-            padded = raw + "=" * (-len(raw) % 4)
-            decoded = decoder(padded)
-            if len(decoded) >= 16 and all(b == 0 for b in decoded):
+    raw = unicodedata.normalize("NFKC", secret.get_secret_value()).strip()
+    frontier: list[bytes] = [raw.encode("utf-8", "ignore")]
+    for _ in range(_MAX_DECODE_DEPTH):
+        nxt: list[bytes] = []
+        for item in frontier:
+            if _is_repeated(item):
                 return True
-            candidates.append(decoded)
-        except (binascii.Error, ValueError):
-            continue
-    markers = tuple(m.encode() for m in _DEV_ONLY_MARKERS)
-    return any(
-        any(marker in _normalize_marker_bytes(candidate) for marker in markers)
-        for candidate in candidates
-    )
+            folded = _fold(item.decode("utf-8", "ignore"))
+            if any(marker in folded for marker in _FOLDED_MARKERS):
+                return True
+            nxt.extend(_decoded_variants(item))
+        frontier = nxt
+        if not frontier:
+            break
+    return False
 
 
 def _split_csv(value: Any) -> Any:
