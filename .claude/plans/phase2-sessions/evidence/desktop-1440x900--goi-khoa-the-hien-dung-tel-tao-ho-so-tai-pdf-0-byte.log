@@ -1,0 +1,6 @@
+# pages.spec.ts › /triage › gọi khóa thẻ hiện đúng tel:, tạo hồ sơ, tải PDF > 0 byte
+# status=passed project=desktop-1440x900
+[+425ms] PDF VayShield-HoSo-CapCuu-BIDV.pdf = 19924 byte
+API 200 GET /api/v1/journey/bootstrap (5ms)
+API 200 POST /api/v1/triage/golden-hour-dossier (7ms)
+API 200 POST /api/v1/triage/golden-hour-dossier (53ms)

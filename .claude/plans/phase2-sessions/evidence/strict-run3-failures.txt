@@ -1,0 +1,293 @@
+# Lượt chạy strict #3 (FULLSTACK_STRICT=1, backend+web mới) — thông báo lỗi thật của từng test B<n>
+# Lệnh: cd web-portal && FULLSTACK_STRICT=1 npx playwright test -c playwright.fullstack.config.ts --trace off
+# Kết quả: 27 failed / 64 passed (6.0m). Mobile Khiên↔guardian + triage chính fail do 429 đăng ký thiết bị (B14, xem BUGS.md mục giới hạn).
+
+1) [api] › e2e/fullstack/backend-contract.spec.ts:262:3 › Backend trực tiếp × contract › B13 — ảnh mẫu sandbox KHÔNG bị gắn cờ PROMPT_INJECTION_SUSPECTED (chữ ẩn) sai
+    Error: expect(received).not.toContain(expected) // indexOf
+    Expected value: not "PROMPT_INJECTION_SUSPECTED"
+    Received array:     ["PROMPT_INJECTION_SUSPECTED", "LENDER_NOT_VERIFIED"]
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/backend-contract.spec.ts:278:43
+
+2) [api] › e2e/fullstack/backend-contract.spec.ts:329:3 › Backend trực tiếp × contract › B12 — Ops mule-clusters/simo-dossier khi thiếu DB trả status ĐÃ KHAI trong contract
+    Error: expect(received).toEqual(expected) // deep equality
+    - Expected  - 1
+    + Received  + 7
+    - Array []
+    + Array [
+    +   Object {
+    +     "message": "status 503 không được khai trong contract cho GET /api/v1/ops/mule-clusters (có: 200,401,403,422,429,500)",
+    +     "path": "$",
+    +     "severity": "error",
+    +   },
+    + ]
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/backend-contract.spec.ts:339:134
+
+3) [desktop-1440x900] › e2e/fullstack/borrower-home.spec.ts:116:3 › / — upload 4 ảnh mẫu qua SSE thật › B11 — sau audit.error, form 3 ô gọi POST /audits/{audit_id}/recalculate theo contract
+    Error: expect(received).toContain(expected) // indexOf
+    Expected substring: "/api/v1/audits/01a23bf9-2cbc-768f-a786-a7adf62b2699/recalculate"
+    Received string:    "http://127.0.0.1:8001/api/v1/journey/quick-calculate"
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/borrower-home.spec.ts:130:23
+
+4) [desktop-1440x900] › e2e/fullstack/borrower-home.spec.ts:180:3 › / — mẫu 1 chạm (try-sample) → kết quả → sửa số › B1 — lãi suất hiển thị đúng đơn vị %/năm (Vietcombank 14,1%/năm, không phải 1.411%)
+    Error: expect(received).toBe(expected) // Object.is equality
+    Expected: "14,1"
+    Received: "1.411,5"
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/borrower-home.spec.ts:189:19
+
+5) [desktop-1440x900] › e2e/fullstack/borrower-home.spec.ts:192:3 › / — mẫu 1 chạm (try-sample) → kết quả → sửa số › B2 — thẻ kết quả có biểu đồ xoáy nợ 30-60-90 ngày (Recharts)
+    Error: expect(locator).toBeVisible() failed
+    Locator: locator('[class*="border-l-4"]').filter({ hasText: 'Kiểm tra mới' }).first().getByText(/xoáy nợ/i)
+    Expected: visible
+    Timeout: 3000ms
+    Error: element(s) not found
+    Call log:
+    - Expect "toBeVisible" locator('[class*="border-l-4"]').filter({ hasText: 'Kiểm tra mới' }).first().getByText(/xoáy nợ/i) with timeout 3000ms
+    - waiting for locator('[class*="border-l-4"]').filter({ hasText: 'Kiểm tra mới' }).first().getByText(/xoáy nợ/i)
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/borrower-home.spec.ts:196:46
+
+6) [desktop-1440x900] › e2e/fullstack/borrower-home.spec.ts:200:3 › / — mẫu 1 chạm (try-sample) → kết quả → sửa số › B3 — dải sửa số điền sẵn đúng số phải trả & kỳ hạn của khoản vay (10,8tr / 14 ngày)
+    Error: expect(locator).toHaveValue(expected) failed
+    Locator:  locator('label').filter({ hasText: 'Tổng số tiền phải trả lại' }).locator('input')
+    Expected: "10.800.000"
+    Received: "11.500.000"
+    Timeout:  15000ms
+    Call log:
+    - Expect "toHaveValue" locator('label').filter({ hasText: 'Tổng số tiền phải trả lại' }).locator('input') with timeout 15000ms
+    - waiting for locator('label').filter({ hasText: 'Tổng số tiền phải trả lại' }).locator('input')
+    34 × locator resolved to <input type="text" value="11.500.000" inputmode="numeric" class="h-11 w-full rounded-md border border-input bg-card px-3 text-base tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:h-10 sm:text-sm"/>
+    - unexpected value "11.500.000"
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/borrower-home.spec.ts:209:25
+
+7) [desktop-1440x900] › e2e/fullstack/borrower-home.spec.ts:213:3 › / — mẫu 1 chạm (try-sample) → kết quả → sửa số › B4 — tính lại sau mẫu 1 chạm không phát sinh 404 /recalculate + lỗi console
+    Error: expect(received).toEqual(expected) // deep equality
+    - Expected  - 1
+    + Received  + 7
+    - Array []
+    + Array [
+    +   Object {
+    +     "at": 1741,
+    +     "detail": "404 POST 127.0.0.1:8001/api/v1/audits/01a23bf9-953f-7094-96b4-ad2e93d635f3/recalculate",
+    +     "kind": "http",
+    +   },
+    + ]
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/borrower-home.spec.ts:222:81
+
+8) [desktop-1440x900] › e2e/fullstack/borrower-home.spec.ts:254:3 › Ngăn kéo giọng nói (voice drawer) › B5 — thẻ kết quả giọng nói giữ số liệu đã nói (bị trừ 1.500.000đ, không phải '0 đ (đủ gốc)')
+    Error: expect(locator).not.toContainText(expected) failed
+    Locator: locator('main')
+    Expected substring: not "0 đ (đủ gốc)"
+    Received string: "Nguy hiểm — lãi suất cắt cổNghe đọc toKiểm tra mớiChi phí vay vượt xa mức luật cho phép!Lãi suất thực tế (gồm mọi phí ẩn)01234567890123456789.012345678901234567890123456789,0123456789%Quy đổi chuẩn 365 ngày theo dòng tiền thực nhận về tay.Mức lãi thực tế vượt quá 100%/năm (gấp 5 lần trần luật dân sự 20%/năm). Tuyệt đối không vay, vì chỉ sau vài tuần tiền lãi sẽ phình gấp nhiều lần gốc.Khấu trừ đầu kỳ0 đ (đủ gốc)Tiền lãi & phí tương đương01234567890123456789,0123456789ngày côngNgày công của bạn:250k350k500kSo sánh với ngưỡng luật Việt NamĐơn vị: % / nămTrần lãi dân sự (Điều 468 BLDS 2015)20% / nămNgưỡng dấu hiệu hình sự (Điều 201 BLHS)100% / nămLãi thực tế của khoản vay này50.098% / nămSố liệu chưa khớp? Sửa nhanh 3 ô để tính lạiMở ô sửaCăn cứ pháp luật (3 điều khoản đối chiếu)BLDS_2015_D468Điều 468 Bộ luật Dân sự 2015 - Lãi suấtBLHS_2015_D201Điều 201 BLHS 2015 (sửa đổi 2017) - Tội cho vay lãi nặng trong giao dịch dân sựNQ_01_2021_HDTPNghị quyết 01/2021/NQ-HĐTP - Hướng dẫn áp dụng Điều 201 Bộ luật Hình sựĐã lỡ chuyển tiền? Cấp cứu 60 phútBật Khiên 24h"
+    Timeout: 15000ms
+    Call log:
+    - Expect "not toContainText" locator('main') with timeout 15000ms
+    - waiting for locator('main')
+    34 × locator resolved to <main id="main-content" class="min-w-0 space-y-8 lg:space-y-10">…</main>
+    - unexpected value "Nguy hiểm — lãi suất cắt cổNghe đọc toKiểm tra mớiChi phí vay vượt xa mức luật cho phép!Lãi suất thực tế (gồm mọi phí ẩn)01234567890123456789.012345678901234567890123456789,0123456789%Quy đổi chuẩn 365 ngày theo dòng tiền thực nhận về tay.Mức lãi thực tế vượt quá 100%/năm (gấp 5 lần trần luật dân sự 20%/năm). Tuyệt đối không vay, vì chỉ sau vài tuần tiền lãi sẽ phình gấp nhiều lần gốc.Khấu trừ đầu kỳ0 đ (đủ gốc)Tiền lãi & phí tương đương01234567890123456789,0123456789ngày côngNgày công của bạn:250k350k500kSo sánh với ngưỡng luật Việt NamĐơn vị: % / nămTrần lãi dân sự (Điều 468 BLDS 2015)20% / nămNgưỡng dấu hiệu hình sự (Điều 201 BLHS)100% / nămLãi thực tế của khoản vay này50.098% / nămSố liệu chưa khớp? Sửa nhanh 3 ô để tính lạiMở ô sửaCăn cứ pháp luật (3 điều khoản đối chiếu)BLDS_2015_D468Điều 468 Bộ luật Dân sự 2015 - Lãi suấtBLHS_2015_D201Điều 201 BLHS 2015 (sửa đổi 2017) - Tội cho vay lãi nặng trong giao dịch dân sựNQ_01_2021_HDTPNghị quyết 01/2021/NQ-HĐTP - Hướng dẫn áp dụng Điều 201 Bộ luật Hình sựĐã lỡ chuyển tiền? Cấp cứu 60 phútBật Khiên 24h"
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/borrower-home.spec.ts:265:28
+
+9) [desktop-1440x900] › e2e/fullstack/pages.spec.ts:161:3 › /triage › B14 — web giải được PoW đăng ký thiết bị một cách tin cậy (hạn mức 120/giờ/IP, không rơi về 10)
+    Error: PoW thất bại → proof_of_work=null → hạn mức 10 thiết bị/giờ/IP (registration.py:47)
+    expect(received).toBeGreaterThanOrEqual(expected)
+    Expected: >= 19
+    Received:    1
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/pages.spec.ts:193:107
+
+10) [desktop-1440x900] › e2e/fullstack/pages.spec.ts:196:3 › /triage › B8 — số Công an 113 là nút gọi tel:113
+    Error: expect(locator).toHaveCount(expected) failed
+    Locator:  locator('a[href="tel:113"]')
+    Expected: 1
+    Received: 0
+    Timeout:  3000ms
+    Call log:
+    - Expect "toHaveCount" locator('a[href="tel:113"]') with timeout 3000ms
+    - waiting for locator('a[href="tel:113"]')
+    10 × locator resolved to 0 elements
+    - unexpected value "0"
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/pages.spec.ts:201:53
+
+11) [desktop-1440x900] › e2e/fullstack/pages.spec.ts:249:3 › /workspace › B9 — 'Mở ngay 1 chạm' gọi backend thật (đăng nhập giám khảo/live feed) khi backend sẵn sàng
+    Error: expect(received).toBeGreaterThan(expected)
+    Expected: > 0
+    Received:   0
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/pages.spec.ts:256:29
+
+12) [desktop-1440x900] › e2e/fullstack/pages.spec.ts:259:3 › /workspace › B10 — nhãn '[Dữ liệu Mô phỏng Thực tiễn]' không bị lặp đôi
+    Error: expect(received).not.toMatch(expected)
+    Expected pattern: not /\[Dữ liệu Mô phỏng Thực tiễn\]\s*\[Dữ liệu Mô phỏng Thực tiễn\]/
+    Received string:      "Chuyển thẳng tới nội dung chính
+    App Người vay
+    VayShield Fraud Ops Studio
+    Mô phỏng
+    Mô phỏng cục bộ
+    Tìm cụm / lệnh nhanh
+    K
+    API Docs
+    Đăng xuất
+    Cụm chiến dịch theo dõi
+    3
+    Tài khoản đạt quorum ≥ 2
+    6 / 6
+    Tổng thiết bị báo cáo độc lập
+
+13) [desktop-1440x900] › e2e/fullstack/pages.spec.ts:310:3 › /developers, /sandbox-split, /demo › B6 — /demo sandbox: 'Báo khẩn cấp cho người thân' giải thích chế độ Dùng thử, không báo lỗi xác thực
+    Error: expect(locator).toBeVisible() failed
+    Locator: getByText(/Phiên Dùng thử \(Sandbox\) chặn gửi tin nhắn thật/)
+    Expected: visible
+    Timeout: 3000ms
+    Error: element(s) not found
+    Call log:
+    - Expect "toBeVisible" getByText(/Phiên Dùng thử \(Sandbox\) chặn gửi tin nhắn thật/) with timeout 3000ms
+    - waiting for getByText(/Phiên Dùng thử \(Sandbox\) chặn gửi tin nhắn thật/)
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/pages.spec.ts:321:87
+
+14) [mobile-390x844] › e2e/fullstack/borrower-home.spec.ts:116:3 › / — upload 4 ảnh mẫu qua SSE thật › B11 — sau audit.error, form 3 ô gọi POST /audits/{audit_id}/recalculate theo contract
+    Error: expect(received).toContain(expected) // indexOf
+    Expected substring: "/api/v1/audits/01a23bfa-ed90-7c94-a754-7fa27adcb370/recalculate"
+    Received string:    "http://127.0.0.1:8001/api/v1/journey/quick-calculate"
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/borrower-home.spec.ts:130:23
+
+15) [mobile-390x844] › e2e/fullstack/borrower-home.spec.ts:180:3 › / — mẫu 1 chạm (try-sample) → kết quả → sửa số › B1 — lãi suất hiển thị đúng đơn vị %/năm (Vietcombank 14,1%/năm, không phải 1.411%)
+    Error: expect(received).toBe(expected) // Object.is equality
+    Expected: "14,1"
+    Received: "1.411,5"
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/borrower-home.spec.ts:189:19
+
+16) [mobile-390x844] › e2e/fullstack/borrower-home.spec.ts:192:3 › / — mẫu 1 chạm (try-sample) → kết quả → sửa số › B2 — thẻ kết quả có biểu đồ xoáy nợ 30-60-90 ngày (Recharts)
+    Error: expect(locator).toBeVisible() failed
+    Locator: locator('[class*="border-l-4"]').filter({ hasText: 'Kiểm tra mới' }).first().getByText(/xoáy nợ/i)
+    Expected: visible
+    Timeout: 3000ms
+    Error: element(s) not found
+    Call log:
+    - Expect "toBeVisible" locator('[class*="border-l-4"]').filter({ hasText: 'Kiểm tra mới' }).first().getByText(/xoáy nợ/i) with timeout 3000ms
+    - waiting for locator('[class*="border-l-4"]').filter({ hasText: 'Kiểm tra mới' }).first().getByText(/xoáy nợ/i)
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/borrower-home.spec.ts:196:46
+
+17) [mobile-390x844] › e2e/fullstack/borrower-home.spec.ts:200:3 › / — mẫu 1 chạm (try-sample) → kết quả → sửa số › B3 — dải sửa số điền sẵn đúng số phải trả & kỳ hạn của khoản vay (10,8tr / 14 ngày)
+    Error: expect(locator).toHaveValue(expected) failed
+    Locator:  locator('label').filter({ hasText: 'Tổng số tiền phải trả lại' }).locator('input')
+    Expected: "10.800.000"
+    Received: "11.500.000"
+    Timeout:  15000ms
+    Call log:
+    - Expect "toHaveValue" locator('label').filter({ hasText: 'Tổng số tiền phải trả lại' }).locator('input') with timeout 15000ms
+    - waiting for locator('label').filter({ hasText: 'Tổng số tiền phải trả lại' }).locator('input')
+    34 × locator resolved to <input type="text" value="11.500.000" inputmode="numeric" class="h-11 w-full rounded-md border border-input bg-card px-3 text-base tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 sm:h-10 sm:text-sm"/>
+    - unexpected value "11.500.000"
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/borrower-home.spec.ts:209:25
+
+18) [mobile-390x844] › e2e/fullstack/borrower-home.spec.ts:213:3 › / — mẫu 1 chạm (try-sample) → kết quả → sửa số › B4 — tính lại sau mẫu 1 chạm không phát sinh 404 /recalculate + lỗi console
+    Error: expect(received).toEqual(expected) // deep equality
+    - Expected  - 1
+    + Received  + 7
+    - Array []
+    + Array [
+    +   Object {
+    +     "at": 1794,
+    +     "detail": "404 POST 127.0.0.1:8001/api/v1/audits/01a23bfb-564c-76b7-9202-67568c879a45/recalculate",
+    +     "kind": "http",
+    +   },
+    + ]
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/borrower-home.spec.ts:222:81
+
+19) [mobile-390x844] › e2e/fullstack/borrower-home.spec.ts:254:3 › Ngăn kéo giọng nói (voice drawer) › B5 — thẻ kết quả giọng nói giữ số liệu đã nói (bị trừ 1.500.000đ, không phải '0 đ (đủ gốc)')
+    Error: expect(locator).not.toContainText(expected) failed
+    Locator: locator('main')
+    Expected substring: not "0 đ (đủ gốc)"
+    Received string: "Nguy hiểm — lãi suất cắt cổNghe đọc toKiểm tra mớiChi phí vay vượt xa mức luật cho phép!Lãi suất thực tế (gồm mọi phí ẩn)01234567890123456789.012345678901234567890123456789,0123456789%Quy đổi chuẩn 365 ngày theo dòng tiền thực nhận về tay.Mức lãi thực tế vượt quá 100%/năm (gấp 5 lần trần luật dân sự 20%/năm). Tuyệt đối không vay, vì chỉ sau vài tuần tiền lãi sẽ phình gấp nhiều lần gốc.Khấu trừ đầu kỳ0 đ (đủ gốc)Tiền lãi & phí tương đương01234567890123456789,0123456789ngày côngNgày công của bạn:250k350k500kSo sánh với ngưỡng luật Việt NamĐơn vị: % / nămTrần lãi dân sự (Điều 468 BLDS 2015)20% / nămNgưỡng dấu hiệu hình sự (Điều 201 BLHS)100% / nămLãi thực tế của khoản vay này50.098% / nămSố liệu chưa khớp? Sửa nhanh 3 ô để tính lạiMở ô sửaCăn cứ pháp luật (3 điều khoản đối chiếu)BLDS_2015_D468Điều 468 Bộ luật Dân sự 2015 - Lãi suấtBLHS_2015_D201Điều 201 BLHS 2015 (sửa đổi 2017) - Tội cho vay lãi nặng trong giao dịch dân sựNQ_01_2021_HDTPNghị quyết 01/2021/NQ-HĐTP - Hướng dẫn áp dụng Điều 201 Bộ luật Hình sựĐã lỡ chuyển tiền? Cấp cứu 60 phútBật Khiên 24h"
+    Timeout: 15000ms
+    Call log:
+    - Expect "not toContainText" locator('main') with timeout 15000ms
+    - waiting for locator('main')
+    33 × locator resolved to <main id="main-content" class="min-w-0 space-y-8 lg:space-y-10">…</main>
+    - unexpected value "Nguy hiểm — lãi suất cắt cổNghe đọc toKiểm tra mớiChi phí vay vượt xa mức luật cho phép!Lãi suất thực tế (gồm mọi phí ẩn)01234567890123456789.012345678901234567890123456789,0123456789%Quy đổi chuẩn 365 ngày theo dòng tiền thực nhận về tay.Mức lãi thực tế vượt quá 100%/năm (gấp 5 lần trần luật dân sự 20%/năm). Tuyệt đối không vay, vì chỉ sau vài tuần tiền lãi sẽ phình gấp nhiều lần gốc.Khấu trừ đầu kỳ0 đ (đủ gốc)Tiền lãi & phí tương đương01234567890123456789,0123456789ngày côngNgày công của bạn:250k350k500kSo sánh với ngưỡng luật Việt NamĐơn vị: % / nămTrần lãi dân sự (Điều 468 BLDS 2015)20% / nămNgưỡng dấu hiệu hình sự (Điều 201 BLHS)100% / nămLãi thực tế của khoản vay này50.098% / nămSố liệu chưa khớp? Sửa nhanh 3 ô để tính lạiMở ô sửaCăn cứ pháp luật (3 điều khoản đối chiếu)BLDS_2015_D468Điều 468 Bộ luật Dân sự 2015 - Lãi suấtBLHS_2015_D201Điều 201 BLHS 2015 (sửa đổi 2017) - Tội cho vay lãi nặng trong giao dịch dân sựNQ_01_2021_HDTPNghị quyết 01/2021/NQ-HĐTP - Hướng dẫn áp dụng Điều 201 Bộ luật Hình sựĐã lỡ chuyển tiền? Cấp cứu 60 phútBật Khiên 24h"
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/borrower-home.spec.ts:265:28
+
+20) [mobile-390x844] › e2e/fullstack/pages.spec.ts:27:5 › Quét từng trang: lỗi runtime + tràn ngang › quét /workspace
+    Error: tràn ngang
+    expect(received).toEqual(expected) // deep equality
+    - Expected  - 1
+    + Received  + 7
+    - Array []
+    + Array [
+    +   Object {
+    +     "at": 2190,
+    +     "detail": "quét /workspace: scrollWidth 397px > viewport 390px",
+    +     "kind": "overflow",
+    +   },
+    + ]
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/pages.spec.ts:37:52
+
+21) [mobile-390x844] › e2e/fullstack/pages.spec.ts:44:3 › /shield ↔ /guardian: ghép đôi + giải cứu 2 chiều › bật Khiên 24h → tạo mã → người thân nhập mã → báo khẩn → thẻ giải cứu về máy người vay
+    Error: guardian
+    expect(received).toEqual(expected) // deep equality
+    - Expected  - 1
+    + Received  + 7
+    - Array []
+    + Array [
+    +   Object {
+    +     "at": 1382,
+    +     "detail": "Failed to load resource: the server responded with a status of 429 (Too Many Requests) @ 127.0.0.1:8001/api/v1/devices/register",
+    +     "kind": "console-error",
+    +   },
+    + ]
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/pages.spec.ts:108:106
+
+22) [mobile-390x844] › e2e/fullstack/pages.spec.ts:131:3 › /triage › gọi khóa thẻ hiện đúng tel:, tạo hồ sơ, tải PDF > 0 byte
+    Test timeout of 90000ms exceeded.
+    Error: page.waitForResponse: Target page, context or browser has been closed
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/pages.spec.ts:140:21
+
+23) [mobile-390x844] › e2e/fullstack/pages.spec.ts:161:3 › /triage › B14 — web giải được PoW đăng ký thiết bị một cách tin cậy (hạn mức 120/giờ/IP, không rơi về 10)
+    Error: PoW thất bại → proof_of_work=null → hạn mức 10 thiết bị/giờ/IP (registration.py:47)
+    expect(received).toBeGreaterThanOrEqual(expected)
+    Expected: >= 19
+    Received:    3
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/pages.spec.ts:193:107
+
+24) [mobile-390x844] › e2e/fullstack/pages.spec.ts:196:3 › /triage › B8 — số Công an 113 là nút gọi tel:113
+    Error: expect(locator).toBeVisible() failed
+    Locator: getByText('Công an', { exact: true })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+    Call log:
+    - Expect "toBeVisible" getByText('Công an', { exact: true }) with timeout 15000ms
+    - waiting for getByText('Công an', { exact: true })
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/pages.spec.ts:200:62
+
+25) [mobile-390x844] › e2e/fullstack/pages.spec.ts:249:3 › /workspace › B9 — 'Mở ngay 1 chạm' gọi backend thật (đăng nhập giám khảo/live feed) khi backend sẵn sàng
+    Error: expect(received).toBeGreaterThan(expected)
+    Expected: > 0
+    Received:   0
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/pages.spec.ts:256:29
+
+26) [mobile-390x844] › e2e/fullstack/pages.spec.ts:259:3 › /workspace › B10 — nhãn '[Dữ liệu Mô phỏng Thực tiễn]' không bị lặp đôi
+    Error: expect(received).not.toMatch(expected)
+    Expected pattern: not /\[Dữ liệu Mô phỏng Thực tiễn\]\s*\[Dữ liệu Mô phỏng Thực tiễn\]/
+    Received string:      "Chuyển thẳng tới nội dung chính
+    App Người vay
+    VayShield Fraud Ops Studio
+    API Docs
+    Đăng xuất
+    Cụm chiến dịch theo dõi
+    3
+    Tài khoản đạt quorum ≥ 2
+    6 / 6
+    Tổng thiết bị báo cáo độc lập
+    25
+    Luồng tín hiệu trực tiếp
+    Mô phỏng cục bộ
+    Song song
+
+27) [mobile-390x844] › e2e/fullstack/pages.spec.ts:310:3 › /developers, /sandbox-split, /demo › B6 — /demo sandbox: 'Báo khẩn cấp cho người thân' giải thích chế độ Dùng thử, không báo lỗi xác thực
+    Error: expect(locator).toBeVisible() failed
+    Locator: getByText(/Phiên Dùng thử \(Sandbox\) chặn gửi tin nhắn thật/)
+    Expected: visible
+    Timeout: 3000ms
+    Error: element(s) not found
+    Call log:
+    - Expect "toBeVisible" getByText(/Phiên Dùng thử \(Sandbox\) chặn gửi tin nhắn thật/) with timeout 3000ms
+    - waiting for getByText(/Phiên Dùng thử \(Sandbox\) chặn gửi tin nhắn thật/)
+    at /home/user/vayshield-ai/.claude/worktrees/agent-a5408f0ffc9cfbce1/web-portal/e2e/fullstack/pages.spec.ts:321:87
+

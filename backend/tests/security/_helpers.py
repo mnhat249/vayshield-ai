@@ -10,7 +10,7 @@ from app.core.config import AppEnv, Settings
 
 KEK_A = bytes(range(32))
 KEK_B = bytes(range(100, 132))
-ED25519_SEED = bytes([7]) * 32
+ED25519_SEED = bytes(range(32))
 PEPPER_PHONE_V1 = "phone-pepper-v1-" + "a" * 32
 PEPPER_PHONE_V2 = "phone-pepper-v2-" + "b" * 32
 PEPPER_MULE_V1 = "mule-pepper-v1-" + "c" * 32

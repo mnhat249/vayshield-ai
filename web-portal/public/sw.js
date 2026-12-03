@@ -1,6 +1,22 @@
 // VayShield AI — Service Worker xử lý W3C VAPID Web Push (Zero-Amount Privacy Envelope)
 // Khớp hợp đồng PushPayload trong contracts/ws-protocol.json
 
+// Giữ đúng luật với safeOpenPath trong src/lib/push.ts (sw.js không import được module).
+function safeOpenPath(path, origin) {
+  if (typeof path !== "string" || path.length === 0) return "/guardian";
+  if (/[\u0000-\u001f\u007f]/.test(path) || path !== path.trim()) return "/guardian";
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) {
+    return "/guardian";
+  }
+  try {
+    const resolved = new URL(path, origin);
+    if (resolved.origin !== origin || resolved.pathname.startsWith("//")) return "/guardian";
+  } catch {
+    return "/guardian";
+  }
+  return path;
+}
+
 self.addEventListener("install", () => {
   self.skipWaiting();
 });
@@ -42,7 +58,7 @@ self.addEventListener("push", (event) => {
       requireInteraction: true,
       vibrate: [250, 120, 250, 120, 400],
       data: {
-        open_path: payload.open_path || "/guardian",
+        open_path: safeOpenPath(payload.open_path, self.location.origin),
         kind: payload.kind,
         escalation_id: payload.escalation_id,
         rescue_card_id: payload.rescue_card_id,
@@ -53,8 +69,10 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetPath =
-    (event.notification.data && event.notification.data.open_path) || "/guardian";
+  const targetPath = safeOpenPath(
+    event.notification.data && event.notification.data.open_path,
+    self.location.origin
+  );
   const targetUrl = new URL(targetPath, self.location.origin).href;
 
   event.waitUntil(

@@ -167,3 +167,34 @@ def _dummy_signal() -> OpsThreatSignal:
         occurred_at=datetime.now(UTC),
         summary_vi="x",
     )
+
+
+async def test_t04_m2_summary_vi_uses_real_distinct_device_count(
+    repo: InMemoryRepository,
+    indexer: BlindIndexer,
+    cipher: EnvelopeCipher,
+    fake_clock: FakeClock,
+) -> None:
+    """T04/M2: summary_vi nêu số thiết bị độc lập THẬT (3), dù 2 thiết bị trọng số Sybil thấp."""
+    got: list[OpsThreatSignal] = []
+
+    async def sink(signal: OpsThreatSignal) -> None:
+        got.append(signal)
+
+    svc = _service(repo, indexer, cipher, sink)
+    for channel in (
+        EvidenceChannel.VOICE_CHAT_REPORTED,  # 0.2
+        EvidenceChannel.VOICE_CHAT_REPORTED,  # tổng 0.4 < 0.55: chưa quorum đáng tin
+        EvidenceChannel.VIETQR_CRYPTO_DECODED,  # +0.5 -> quorum, 3 thiết bị
+    ):
+        await svc.report_mule_account(
+            bank_bin=BIN,
+            account_no=ACCOUNT,
+            reporter_device_id=uuid4(),
+            channel=channel,
+            now=fake_clock.now(),
+        )
+    assert [s.kind for s in got] == ["QUORUM_REACHED"]
+    assert "quorum 3 thiết bị độc lập" in got[0].summary_vi
+    assert ACCOUNT not in got[0].model_dump_json()
+    assert "***001" in got[0].summary_vi

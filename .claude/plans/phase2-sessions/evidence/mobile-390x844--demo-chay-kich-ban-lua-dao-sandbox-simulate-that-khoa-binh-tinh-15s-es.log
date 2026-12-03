@@ -1,0 +1,7 @@
+# pages.spec.ts › /developers, /sandbox-split, /demo › /demo: chạy kịch bản lừa đảo (sandbox simulate thật) → khoá bình tĩnh 15s, Esc không đóng
+# status=passed project=mobile-390x844
+API 201 POST /api/v1/sandbox/sessions (4ms)
+API 200 POST /api/v1/sandbox/simulate-event (6ms)
+API 200 POST /api/v1/sandbox/simulate-event (5ms)
+API 200 POST /api/v1/sandbox/simulate-event (5ms)
+API 200 POST /api/v1/tts/synthesize-vi (10ms)

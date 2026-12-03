@@ -1,0 +1,7 @@
+# borrower-home.spec.ts › / — mẫu 1 chạm (try-sample) → kết quả → sửa số › B3 — dải sửa số điền sẵn đúng số phải trả & kỳ hạn của khoản vay (10,8tr / 14 ngày)
+# status=failed project=desktop-1440x900
+[+386ms] try-sample loan_shark_35pct: SSE xong 194ms, thẻ kết quả 206ms
+[+447ms] điền sẵn: tổng trả=11.500.000 · số ngày=30
+API 200 GET /api/v1/journey/bootstrap (10ms)
+API 200 GET /api/v1/journey/bootstrap (9ms)
+API 200 POST /api/v1/journey/try-sample/loan_shark_35pct (8ms)

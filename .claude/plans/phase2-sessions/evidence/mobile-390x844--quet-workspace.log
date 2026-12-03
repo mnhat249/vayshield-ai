@@ -1,0 +1,3 @@
+# pages.spec.ts › Quét từng trang: lỗi runtime + tràn ngang › quét /workspace
+# status=failed project=mobile-390x844
+[+2199ms] OVERFLOW quét /workspace: scrollWidth 397px > viewport 390px

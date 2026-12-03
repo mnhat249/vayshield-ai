@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -102,6 +103,26 @@ async def test_register_race_same_pubkey_one_wins_other_409(bound_db: AsyncEngin
     assert len(errors) == 3
     assert all(isinstance(e, AppError) and e.status_code == 409 for e in errors)
     assert await repo.pubkey_exists(pk)
+
+
+async def test_t04_m5_register_race_same_phone_one_links_no_500(bound_db: AsyncEngine) -> None:
+    """T04/M5: đăng ký đồng thời cùng SĐT (khóa khác nhau): đúng 1 thiết bị chiếm blind index SĐT,
+    các request còn lại không lỗi (create → False, thiết bị không gắn SĐT); không IntegrityError."""
+    import dataclasses
+
+    repo = SqlDeviceRepository()
+    phone = uuid.uuid4().hex * 2
+    devices = [
+        dataclasses.replace(
+            _device(b"\x30" + uuid.uuid4().bytes * 5),
+            phone_blind_hmac=phone,
+            phone_optin_exp_at=datetime.now(UTC) + timedelta(days=90),
+        )
+        for _ in range(5)
+    ]
+    results = await asyncio.gather(*(repo.create(d) for d in devices), return_exceptions=True)
+    assert not [r for r in results if isinstance(r, BaseException)]
+    assert results.count(True) == 1 and results.count(False) == 4
 
 
 @pytest.fixture
@@ -339,6 +360,83 @@ async def test_ec_db21_erase_device_with_family_links_rls_pg(
             ).scalar_one()
         assert rem_links == 0
         assert votes == 2
+    finally:
+        async with pg_admin.begin() as c:
+            await c.execute(text("DELETE FROM mule_account_nodes WHERE id = :m"), {"m": mule})
+            await c.execute(
+                text("DELETE FROM anonymous_devices WHERE id IN (:a, :b, :t)"),
+                {"a": dev_a, "b": dev_b, "t": receipt.tombstone_id},
+            )
+
+
+async def test_ec_db21_cascade_sessions_tombstone_edge_and_quorum_column_pg(
+    pg: AsyncEngine, pg_admin: AsyncEngine
+) -> None:
+    """EC-DB21 (T04/M4): phiên cá nhân CASCADE; cạnh sang tombstone (không còn id thiết bị thật,
+    không ánh xạ ngược); cột distinct_device_quorum của node KHÔNG bị giảm."""
+    from app.security.erasure import erase_device_and_commit
+
+    dev_a, dev_b, mule, sess = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    async with pg_admin.begin() as c:
+        for d in (dev_a, dev_b):
+            await c.execute(
+                text("INSERT INTO anonymous_devices (id, platform_type) VALUES (:d, 'WEB_PWA')"),
+                {"d": d},
+            )
+        await c.execute(
+            text(
+                "INSERT INTO protection_sessions (id, device_id, current_hsm_state, trigger_origin)"
+                " VALUES (:s, :d, 'S0_IDLE', 'SANDBOX_SIM')"
+            ),
+            {"s": sess, "d": dev_a},
+        )
+        await c.execute(
+            text(
+                "INSERT INTO mule_account_nodes (id, bank_bin, account_hmac_sha256,"
+                " masked_account_display, account_cipher_envelope, distinct_device_quorum)"
+                " VALUES (:m, '970436', :h, '****4242', '\\x00', 2)"
+            ),
+            {"m": mule, "h": uuid.uuid4().hex * 2},
+        )
+        for d in (dev_a, dev_b):
+            await c.execute(
+                text(
+                    "INSERT INTO mule_incident_edges (mule_node_id, reporter_device_id,"
+                    " evidence_channel) VALUES (:m, :d, 'VIETQR_CRYPTO_DECODED')"
+                ),
+                {"m": mule, "d": d},
+            )
+    receipt = await erase_device_and_commit(pg, None, dev_a)
+    try:
+        assert receipt.erased and receipt.tombstone_id is not None
+        assert receipt.tombstone_id != dev_a
+        async with pg_admin.connect() as c:
+            sessions = (
+                await c.execute(
+                    text("SELECT count(*) FROM protection_sessions WHERE id = :s"), {"s": sess}
+                )
+            ).scalar_one()
+            reporters = set(
+                (
+                    await c.execute(
+                        text(
+                            "SELECT reporter_device_id FROM mule_incident_edges"
+                            " WHERE mule_node_id = :m"
+                        ),
+                        {"m": mule},
+                    )
+                ).scalars()
+            )
+            quorum_col = (
+                await c.execute(
+                    text("SELECT distinct_device_quorum FROM mule_account_nodes WHERE id = :m"),
+                    {"m": mule},
+                )
+            ).scalar_one()
+        assert sessions == 0
+        assert reporters == {receipt.tombstone_id, dev_b}
+        assert dev_a not in reporters
+        assert quorum_col == 2
     finally:
         async with pg_admin.begin() as c:
             await c.execute(text("DELETE FROM mule_account_nodes WHERE id = :m"), {"m": mule})

@@ -1,0 +1,7 @@
+# borrower-home.spec.ts › / — mẫu 1 chạm (try-sample) → kết quả → sửa số › B1 — lãi suất hiển thị đúng đơn vị %/năm (Vietcombank 14,1%/năm, không phải 1.411%)
+# status=failed project=mobile-390x844
+[+410ms] try-sample clean_bank_loan: SSE xong 225ms, thẻ kết quả 240ms
+[+425ms] apr_vn_365=14.1145 → UI hiển thị 1.411,5% (kỳ vọng 14,1%)
+API 200 GET /api/v1/journey/bootstrap (16ms)
+API 200 GET /api/v1/journey/bootstrap (15ms)
+API 200 POST /api/v1/journey/try-sample/clean_bank_loan (8ms)
