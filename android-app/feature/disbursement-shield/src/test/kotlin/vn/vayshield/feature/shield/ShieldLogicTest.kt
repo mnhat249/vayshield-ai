@@ -52,19 +52,36 @@ class ShieldLogicTest {
     fun shield_null_intent_restart_does_not_renew() =
         assertEquals(5_000L, resolveExpiry(null, 5_000L, 1_000L))
 
+    private val bank = "com.bank.a"
+
     @Test
     fun shield_one_open_seen_over_five_scans_counts_once() {
-        val d = ResumeEventDeduper()
-        val counted = (1..5).count { d.shouldCount(10_000L) }
+        val c = BankReturnCounter()
+        val counted = (1..5).count { c.onResumed(bank, true, 10_000L) }
         assertEquals(1, counted)
     }
 
     @Test
-    fun shield_two_distinct_opens_count_twice() {
-        val d = ResumeEventDeduper()
+    fun shield_three_activities_same_bank_package_count_once() {
+        val c = BankReturnCounter()
+        val n = listOf(1L, 2L, 3L).count { c.onResumed(bank, true, it) }
+        assertEquals(1, n)
+    }
+
+    @Test
+    fun shield_bank_launcher_bank_counts_twice() {
+        val c = BankReturnCounter()
         var n = 0
-        repeat(3) { if (d.shouldCount(10_000L)) n++ }
-        repeat(3) { if (d.shouldCount(50_000L)) n++ }
+        if (c.onResumed(bank, true, 1L)) n++
+        if (c.onResumed("launcher", false, 2L)) n++
+        if (c.onResumed(bank, true, 3L)) n++
         assertEquals(2, n)
+    }
+
+    @Test
+    fun shield_bank_a_to_bank_b_counts_twice() {
+        val c = BankReturnCounter()
+        assertTrue(c.onResumed("com.bank.a", true, 1L))
+        assertTrue(c.onResumed("com.bank.b", true, 2L))
     }
 }

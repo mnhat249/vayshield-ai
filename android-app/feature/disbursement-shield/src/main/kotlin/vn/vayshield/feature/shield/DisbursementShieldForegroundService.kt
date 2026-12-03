@@ -56,8 +56,10 @@ class DisbursementShieldForegroundService : Service() {
     @Volatile
     private var lastCallActiveMonotonicMs: Long? = null
 
-    private val resumeDeduper = ResumeEventDeduper()
-    private val bankOpens =SlidingWindowCounter(BANK_OPEN_WINDOW_MS) { SystemClock.elapsedRealtime() }
+    private val bankReturns = BankReturnCounter()
+    private val bankOpens = SlidingWindowCounter(
+        BANK_OPEN_WINDOW_MS,
+    ) { SystemClock.elapsedRealtime() }
     private var lastInterceptMonotonicMs: Long = 0L
     private var shieldExpiresMonotonicMs: Long = 0L
     private var enableFlagSecure: Boolean = true
@@ -111,8 +113,11 @@ class DisbursementShieldForegroundService : Service() {
             // Hết hạn/không có hạn: không tạo hạn mới. Vẫn phải startForeground trước khi dừng
             // để không vi phạm hợp đồng startForegroundService.
             ShieldController.clearExpiry(this)
-            startShieldForeground()
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            if (intent != null) {
+                // Do startForegroundService: bắt buộc startForeground trước khi dừng.
+                runCatching { startShieldForeground() }
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            }
             stopSelf()
             return START_NOT_STICKY
         }
@@ -128,20 +133,32 @@ class DisbursementShieldForegroundService : Service() {
             nowMs,
         )
         if (shouldAddDisbursementEvidence(source, hasActiveEvidence)) {
+            // Fiber S4 từ chối E4 (không có cặp (S4,E4)) nên mỗi bằng chứng đi vào fiber mới ở S0.
+            val key = disbursementFiberKey(source, intent?.getStringExtra(EXTRA_DEDUPE_HASH), nowMs)
+            val atMs = evidenceAtMonotonic(source, nowMs, nowEpochMs, expiresEpochMs)
+            // Bị từ chối (vd. cùng hash thông báo) thì không nạp thêm, không coi là đã nạp.
             supervisor.applyEvent(
-                fiberKey = "default",
+                fiberKey = key,
                 sessionId = sessionId,
                 event = HsmEvent.E4_HIGH_CONF_DISBURSEMENT_NOTIF,
-                nowMonotonicMs = nowMs,
+                nowMonotonicMs = atMs,
                 newEvidence = BayesianRiskKernel.Evidence(
                     kind = BayesianRiskKernel.EvidenceKind.DISBURSEMENT,
-                    atMonotonicMs = nowMs,
-                    eventId = "disb-$nowMs",
+                    atMonotonicMs = atMs,
+                    eventId = key,
                 ),
             )
         }
 
-        startShieldForeground()
+        if (intent == null) {
+            // Hệ thống khởi động lại service: không vào được foreground thì dừng hẳn.
+            if (runCatching { startShieldForeground() }.isFailure) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+        } else {
+            startShieldForeground()
+        }
 
         if (screenInteractive) {
             startAdaptiveTicker()
@@ -186,9 +203,14 @@ class DisbursementShieldForegroundService : Service() {
                     sensors.msSinceCallEnd != null ||
                     sensors.mediaProjectionActive
 
-                val fg = detectForegroundPackage(windowMs = 2_500L)
-                if (fg != null && fg.first in BANKING_WALLET_PACKAGES) {
-                    handleBankingAppForeground(nowMs, sensors, fg.second)
+                val resumes = detectResumeEvents(windowMs = 2_500L)
+                // Đếm lần QUAY LẠI app ngân hàng (đổi gói), không đếm chuyển màn hình trong app.
+                for ((pkg, ts) in resumes) {
+                    if (bankReturns.onResumed(pkg, pkg in BANKING_WALLET_PACKAGES, ts)) bankOpens.record()
+                }
+                val fgPackage = resumes.lastOrNull()?.first
+                if (fgPackage != null && fgPackage in BANKING_WALLET_PACKAGES) {
+                    handleBankingAppForeground(nowMs, sensors)
                 }
 
                 delay(if (highAlertMode) POLL_FAST_MS else POLL_NORMAL_MS)
@@ -233,33 +255,30 @@ class DisbursementShieldForegroundService : Service() {
         }
     }
 
-    /** Trả (package, timeStamp) của sự kiện RESUMED mới nhất trong cửa sổ. */
-    private fun detectForegroundPackage(windowMs: Long): Pair<String, Long>? {
-        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
+    /** Mọi sự kiện RESUMED (package, timeStamp) trong cửa sổ, theo thứ tự thời gian. */
+    private fun detectResumeEvents(windowMs: Long): List<Pair<String, Long>> {
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return emptyList()
         val end = System.currentTimeMillis()
-        val events = runCatching { usm.queryEvents(end - windowMs, end) }.getOrNull() ?: return null
+        val events = runCatching { usm.queryEvents(end - windowMs, end) }.getOrNull() ?: return emptyList()
         val evt = UsageEvents.Event()
-        var latest: Pair<String, Long>? = null
+        val out = ArrayList<Pair<String, Long>>()
         while (events.hasNextEvent()) {
             events.getNextEvent(evt)
             @Suppress("DEPRECATION")
             if (evt.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
                 evt.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
             ) {
-                latest = evt.packageName to evt.timeStamp
+                out.add(evt.packageName to evt.timeStamp)
             }
         }
-        return latest
+        return out
     }
 
     private fun handleBankingAppForeground(
         nowMs: Long,
         sensors: BayesianRiskKernel.SensorContext,
-        resumeTimestamp: Long,
     ) {
         if (nowMs - lastInterceptMonotonicMs < INTERCEPT_DEBOUNCE_MS) return
-        // Mỗi sự kiện RESUMED chỉ đếm 1 lần dù được thấy ở nhiều vòng quét.
-        if (resumeDeduper.shouldCount(resumeTimestamp)) bankOpens.record()
         val eval = supervisor.evaluateDeviceRisk(nowMs, sensors.copy(bankOpenCount15m = bankOpens.count()))
         if (eval.tier == BayesianRiskKernel.RiskTier.RED_HARD_INTERCEPTION) {
             lastInterceptMonotonicMs = nowMs

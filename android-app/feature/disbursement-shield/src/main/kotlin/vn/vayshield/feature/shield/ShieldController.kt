@@ -15,16 +15,25 @@ object ShieldController {
     /**
      * Bật Khiên. [source] là một trong các hằng của [ShieldSource]; `contract_audit` được xử lý như bật thủ công.
      * Hạn khiên do service ghi sau khi khởi động thành công (không ghi trước).
-     * @return true nếu hệ thống chấp nhận khởi động service; false nếu bị chặn (vd. bật từ nền API 31+).
+     * @return true nếu hệ thống chấp nhận khởi động service; false nếu bị chặn (vd. bật từ nền API 31+)
+     *   hoặc [source] không thuộc [ShieldSource].
+     *
+     * Lưu ý cho UI: hạn được ghi bất đồng bộ bởi service, nên đừng đọc [isArmed]/[expiresAtEpochMs]
+     * ngay sau `arm`; hãy quan sát lại các giá trị đó.
+     *
+     * Giới hạn đã biết: 'Gia hạn' (bật thủ công khi bằng chứng còn hiệu lực) không nạp bằng chứng mới,
+     * nên sau 24h tính từ bằng chứng gốc, khiên mất callSynergy. Người duyệt quyết định sau.
      */
-    fun arm(context: Context, source: String, enableFlagSecure: Boolean = true): Boolean =
-        runCatching {
+    fun arm(context: Context, source: String, enableFlagSecure: Boolean = true): Boolean {
+        if (!isValidShieldSource(source)) return false
+        return runCatching {
             DisbursementShieldForegroundService.startShield(
                 context.applicationContext,
                 enableFlagSecure = enableFlagSecure,
                 source = source,
             )
         }.isSuccess
+    }
 
     fun disarm(context: Context) {
         val app = context.applicationContext
