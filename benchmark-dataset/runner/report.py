@@ -6,7 +6,16 @@ import csv
 from collections.abc import Sequence
 from pathlib import Path
 
-from bench_core import Metric, fmt_value
+from bench_core import (
+    MODE_FAKE,
+    MODE_LIVE,
+    SRC_DETERMINISTIC,
+    SRC_LIVE,
+    SRC_ORACLE,
+    SRC_SIMULATED,
+    Metric,
+    fmt_value,
+)
 from suites import ContractResult
 
 FAKE_DISCLAIMER = (
@@ -18,15 +27,63 @@ FAKE_DISCLAIMER = (
 )
 LIVE_PARTIAL_DISCLAIMER = (
     "> **CANH BAO TRUNG THUC (che do live-gemini ban phan):** CHI muc `Ablation1-LIVE` goi Gemini "
-    "that. Tap `VS-Contract-80` van dung oracle gia tu nhan chuan (KHONG phai do chinh xac OCR/vision "
-    "cua Gemini that) va khong duoc trinh bay tren slide nhu do OCR AI that."
+    "that. Tap `VS-Contract-80` va dong 'VayShield Neuro-Symbolic' o Ablation 1 van dung oracle gia "
+    "dung tu nhan chuan (KHONG phai do chinh xac OCR/vision cua Gemini that) va khong duoc trinh bay "
+    "tren slide nhu do OCR AI that. Baseline 'Pure LLM' (khong -LIVE) van la mo phong tat dinh."
+)
+LIVE_NO_ORACLE_DISCLAIMER = (
+    "> **CANH BAO TRUNG THUC (che do live-gemini ban phan):** CHI muc `Ablation1-LIVE` goi Gemini "
+    "that; lan chay nay khong goi oracle gia nao. Cac tap con lai do code tat dinh (khong LLM)."
+)
+SOURCE_LEGEND = (
+    f"Cot `Nguon`: `{SRC_ORACLE}` = Gemini GIA (oracle tu nhan, khong mang); `{SRC_LIVE}` = Gemini "
+    f"THAT qua mang; `{SRC_DETERMINISTIC}` = code backend tat dinh, khong LLM; `{SRC_SIMULATED}` = "
+    "baseline mo phong bang cong thuc. `n` gom ca mau loi; `n_ok` = mau cho ra ket qua; `n_loi` = mau "
+    "giai/goi loi (metric co SLA ma `n_loi > 0` luon FAIL)."
+)
+LIMITATIONS = (
+    "Oracle: moi dong `oracle-gia` chi kiem ha tang + bo giai tat dinh; nhan dau vao chinh la dap an.",
+    "Ablation 2 / VS-Coercion-120: trong du lieu tong hop, tin hieu cam bien gan nhu tach hoan toan "
+    "SCAM/ROUTINE (xem dong 'Baseline chi cam bien'), nen ty le multimodal cao KHONG chung minh kha "
+    "nang hieu loi khai.",
+    "Ablation 3: 'Static blacklist 0/20' dung theo thiet ke (STK moi tao); dong Tram 3 dung cung "
+    "classifier/du lieu voi VS-Coercion-120 nen khong phai bang chung doc lap.",
+    "Spoof Recall do tren mau mao danh do runner tu soan, khong lay tu anh VS-Contract-80.",
+    "Voice chi do tren transcript (chua co audio/STT, chua co on 80 dB).",
+    "Luat ontology (T04/R06) va scanner injection (T19) da duoc chinh sua sau khi thay ket qua tren "
+    "chinh bo nay; khong co tap held-out rieng cho Coercion/Voice -> co rui ro khop qua muc (overfit).",
 )
 
 
-def write_metrics_csv(path: Path, metrics: Sequence[Metric], mode: str) -> None:
+def write_metrics_csv(
+    path: Path,
+    metrics: Sequence[Metric],
+    mode: str,
+    *,
+    gemini_fake_calls: int,
+    gemini_real_calls: int,
+) -> None:
+    """Mỗi dòng 1 metric. Cột mới chỉ nối thêm ở CUỐI (không đổi vị trí cột cũ cho Nhóm 2)."""
     with path.open("w", newline="", encoding="utf-8") as f:
         w = csv.writer(f, lineterminator="\n")
-        w.writerow(["mode", "dataset", "metric", "value", "unit", "n", "sla", "status", "note"])
+        w.writerow(
+            [
+                "mode",
+                "dataset",
+                "metric",
+                "value",
+                "unit",
+                "n",
+                "sla",
+                "status",
+                "note",
+                "n_ok",
+                "n_failed",
+                "source",
+                "gemini_fake_calls",
+                "gemini_real_calls",
+            ]
+        )
         for m in metrics:
             w.writerow(
                 [
@@ -39,6 +96,11 @@ def write_metrics_csv(path: Path, metrics: Sequence[Metric], mode: str) -> None:
                     m.sla.text() if m.sla else "",
                     m.status,
                     m.note,
+                    m.n_ok,
+                    m.n_failed,
+                    m.source,
+                    gemini_fake_calls,
+                    gemini_real_calls,
                 ]
             )
 
@@ -81,13 +143,14 @@ def write_contract_csv(path: Path, rows: Sequence[ContractResult]) -> None:
 
 def _table(metrics: Sequence[Metric]) -> list[str]:
     lines = [
-        "| Tap/Thi nghiem | Metric | Gia tri | n | SLA | Trang thai | Ghi chu |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        "| Tap/Thi nghiem | Metric | Gia tri | n | n_ok | n_loi | SLA | Trang thai | Nguon | Ghi chu |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for m in metrics:
         sla = m.sla.text() if m.sla else "-"
         lines.append(
-            f"| {m.dataset} | {m.name} | {fmt_value(m)} | {m.n} | {sla} | {m.status} | {m.note} |"
+            f"| {m.dataset} | {m.name} | {fmt_value(m)} | {m.n} | {m.n_ok} | {m.n_failed} | {sla} "
+            f"| {m.status} | {m.source or '-'} | {m.note} |"
         )
     return lines
 
@@ -99,35 +162,51 @@ def render_summary(
     quick: bool,
     sizes: dict[str, int],
     gemini_calls: int,
+    gemini_real_calls: int,
 ) -> str:
+    """``gemini_calls`` = số lần gọi Gemini GIẢ (oracle); ``gemini_real_calls`` = gọi THẬT qua mạng."""
+    if mode == MODE_FAKE and gemini_real_calls:
+        raise ValueError("che do fake-offline khong duoc co lan goi Gemini that")
+    if mode not in (MODE_FAKE, MODE_LIVE):
+        raise ValueError(f"mode la: {mode!r}")
     bench = [m for m in metrics if not m.dataset.startswith("Ablation")]
     abl = [m for m in metrics if m.dataset.startswith("Ablation")]
     fails = [m for m in metrics if m.status == "FAIL"]
     nm = [m for m in metrics if m.status == "NOT_MEASURED"]
+    calls = (
+        f"Gemini trong lan chay: GIA (oracle) = {gemini_calls} lan, THAT (mang) = "
+        f"{gemini_real_calls} lan. {SOURCE_LEGEND}"
+    )
     out = [
-        "# VayShield-Bench-340 - ket qua chay runner (T17)",
+        "# VayShield-Bench-340 - ket qua chay runner (T17, sua review T03)",
         "",
         f"- Che do: `{mode}`{' (--quick: mau con phan tang)' if quick else ' (day du)'}",
         "- So mau da chay: " + ", ".join(f"{k}={v}" for k, v in sizes.items()),
-        f"- So lan goi Gemini GIA (oracle): {gemini_calls}; goi Gemini that: "
-        + ("xem muc Ablation1-LIVE" if mode == "live-gemini" else "0"),
+        f"- So lan goi Gemini GIA (oracle dung tu nhan, khong mang): {gemini_calls}",
+        f"- So lan goi Gemini THAT (mang, ton phi): {gemini_real_calls}",
         "",
     ]
-    if mode != "live-gemini":
+    if mode == MODE_FAKE:
         out += [FAKE_DISCLAIMER, ""]
     elif gemini_calls > 0:
         out += [LIVE_PARTIAL_DISCLAIMER, ""]
-    out += ["## Bang metric (File 3 s6.1)", "", *_table(bench), ""]
-    out += ["## Ablation (File 3 s6.2)", "", *_table(abl), ""]
+    else:
+        out += [LIVE_NO_ORACLE_DISCLAIMER, ""]
+    out += ["## Bang metric (File 3 s6.1)", "", calls, "", *_table(bench), ""]
+    out += ["## Ablation (File 3 s6.2)", "", calls, "", *_table(abl), ""]
     out += ["## Cho CHUA dat SLA / chua do duoc", ""]
     if not fails and not nm:
         out.append("- Khong co.")
     for m in fails:
+        extra = f"; n_loi={m.n_failed}/{m.n}" if m.n_failed else ""
         out.append(
-            f"- FAIL {m.dataset} / {m.name}: dat {fmt_value(m)} (SLA {m.sla.text() if m.sla else '-'})."
+            f"- FAIL {m.dataset} / {m.name}: dat {fmt_value(m)} "
+            f"(SLA {m.sla.text() if m.sla else '-'}{extra})."
         )
     for m in nm:
         out.append(f"- NOT_MEASURED {m.dataset} / {m.name}: {m.note}")
+    out += ["", "## Gioi han do luong (doc truoc khi dua so len slide)", ""]
+    out += [f"- {x}" for x in LIMITATIONS]
     out += [
         "",
         "## Tai lap",
@@ -137,8 +216,8 @@ def render_summary(
         "uv run --project backend python benchmark-dataset/runner/run_all.py           # day du",
         "```",
         "",
-        "File CSV: `metrics.csv` (moi dong 1 metric + trang thai), `contract_per_sample.csv` "
-        "(APR/ca advance-fee/injection tung mau).",
+        "File CSV: `metrics.csv` (moi dong 1 metric + trang thai + n_ok/n_failed/nguon + so lan goi "
+        "Gemini gia/that), `contract_per_sample.csv` (APR/ca advance-fee/injection tung mau).",
         "",
     ]
     return "\n".join(out)

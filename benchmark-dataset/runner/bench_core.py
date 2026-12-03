@@ -23,6 +23,12 @@ SET_NAMES = ("contract", "voice", "coercion", "notif")
 MODE_FAKE = "fake-offline"
 MODE_LIVE = "live-gemini"
 
+# Nguồn của một con số (cột "Nguon" trong bảng + CSV): để giám khảo biết dòng nào có Gemini GIẢ/THẬT.
+SRC_ORACLE = "oracle-gia"  # Gemini GIẢ: "đọc ảnh" bằng oracle dựng từ nhãn chuẩn (không mạng)
+SRC_LIVE = "gemini-that"  # Gemini THẬT qua mạng (chỉ chế độ LIVE, tốn phí)
+SRC_DETERMINISTIC = "tat-dinh"  # code backend tất định thật, không LLM
+SRC_SIMULATED = "mo-phong"  # baseline mô phỏng bằng công thức, không phải mô hình thật
+
 
 def ensure_paths() -> None:
     """Cho phép ``import app`` / ``import ai_pipeline`` / module cùng thư mục khi chạy trực tiếp."""
@@ -89,7 +95,12 @@ class Sla:
 
 @dataclass(frozen=True, slots=True)
 class Metric:
-    """Một dòng bảng metric. ``value=None`` nghĩa là KHÔNG ĐO ĐƯỢC (lý do ở ``note``)."""
+    """Một dòng bảng metric. ``value=None`` nghĩa là KHÔNG ĐO ĐƯỢC (lý do ở ``note``).
+
+    ``n`` là mẫu số đầy đủ (gồm cả mẫu lỗi); ``n_failed`` là số mẫu không cho ra kết quả
+    (vd bộ giải APR trả None, API lỗi). ``value`` chỉ tính trên ``n_ok`` mẫu, nên metric có SLA
+    mà ``n_failed > 0`` luôn FAIL — không bao giờ để mẫu lỗi làm đẹp số liệu (review T17 R3).
+    """
 
     dataset: str
     name: str
@@ -98,9 +109,21 @@ class Metric:
     n: int
     sla: Sla | None = None
     note: str = ""
+    n_failed: int = 0
+    source: str = ""
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.n_failed <= self.n:
+            raise ValueError(f"{self.name}: n_failed={self.n_failed} ngoai [0, n={self.n}]")
+
+    @property
+    def n_ok(self) -> int:
+        return self.n - self.n_failed
 
     @property
     def status(self) -> str:
+        if self.sla is not None and self.n_failed > 0:
+            return "FAIL"
         if self.value is None:
             return "NOT_MEASURED"
         if self.sla is None:

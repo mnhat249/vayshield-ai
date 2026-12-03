@@ -7,7 +7,7 @@ LLM hay dùng), KHÔNG phải kết quả của LLM thật. Chỉ chế độ LI
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -21,7 +21,14 @@ from app.mule_graph.service import MuleGraphService
 from app.security.blind_index import BlindIndexer
 from app.security.envelope import EnvelopeCipher
 
-from bench_core import Metric, Sla
+from bench_core import (
+    SRC_DETERMINISTIC,
+    SRC_LIVE,
+    SRC_ORACLE,
+    SRC_SIMULATED,
+    Metric,
+    Sla,
+)
 from suites import ContractResult, classify_sample, coercion_rates
 
 # --------------------------------------------------------------------------- Ablation 1
@@ -42,20 +49,25 @@ def _rel_err_pct(got: float, want: float) -> float:
 
 
 def ablation1(samples: Sequence[dict[str, Any]], results: Sequence[ContractResult]) -> list[Metric]:
+    """Ca trả góp nhiều kỳ có APR chuẩn. Mẫu mà VayShield giải lỗi (APR None / thiếu kết quả)
+    vẫn ở mẫu số ``n`` và đếm vào ``n_failed`` — không bỏ qua (review T17 R3)."""
     by_id = {r.sample_id: r for r in results}
     flat: list[float] = []
     vs: list[float] = []
+    n = failed = 0
     for s in samples:
         exp = s["expected_apr_vn_365"]
+        if exp is None or exp <= 0 or len(s["cashflows"]) <= 2:
+            continue  # chỉ ca trả góp nhiều kỳ có APR chuẩn (lọc theo NHÃN, không theo kết quả)
+        n += 1
+        flat.append(_rel_err_pct(naive_flat_apr_pct(s["cashflows"]), exp))
         r = by_id.get(s["id"])
-        if exp is None or exp <= 0 or len(s["cashflows"]) <= 2 or r is None or r.apr_pct is None:
-            continue  # chỉ ca trả góp nhiều kỳ có APR chuẩn
-        naive = naive_flat_apr_pct(s["cashflows"])
-        flat.append(_rel_err_pct(naive, exp))
+        if r is None or r.apr_pct is None:
+            failed += 1
+            continue
         vs.append(_rel_err_pct(r.apr_pct, exp))
     ds = "Ablation1"
     sim = "MO PHONG tat dinh (khong phai LLM that); chi chay LLM that o che do LIVE"
-    n = len(vs)
 
     def mean(xs: list[float]) -> float | None:
         return sum(xs) / len(xs) if xs else None
@@ -69,6 +81,7 @@ def ablation1(samples: Sequence[dict[str, Any]], results: Sequence[ContractResul
             n,
             None,
             sim,
+            source=SRC_SIMULATED,
         ),
         Metric(
             ds,
@@ -77,12 +90,22 @@ def ablation1(samples: Sequence[dict[str, Any]], results: Sequence[ContractResul
             "%",
             n,
             Sla("<", 0.05),
-            "oracle fake + bo giai app.finance (ca tra gop nhieu ky, APR != null)",
+            "oracle fake + bo giai app.finance (ca tra gop nhieu ky, APR != null); "
+            f"n_ok={n - failed}, n_failed={failed} (mau giai loi KHONG bi bo qua)",
+            n_failed=failed,
+            source=SRC_ORACLE,
         ),
     ]
 
 
 # --------------------------------------------------------------------------- Ablation 2
+
+
+def sensor_only_flag(sample: dict[str, Any]) -> bool:
+    """Đối chứng rò rỉ nhãn: luật ngây thơ CHỈ nhìn cảm biến (đang gọi/loa ngoài hoặc chia sẻ
+    màn hình), KHÔNG đọc lời khai. Nếu luật này đã gần bằng multimodal thì kết quả multimodal
+    chủ yếu do cách dựng dữ liệu tổng hợp, không phải do hiểu ngôn ngữ."""
+    return sample["audio_mode"] != "NORMAL" or bool(sample["media_projection"])
 
 
 def ablation2(samples: Sequence[dict[str, Any]]) -> list[Metric]:
@@ -91,68 +114,71 @@ def ablation2(samples: Sequence[dict[str, Any]]) -> list[Metric]:
     ds = "Ablation2"
     n_c = int(multi["n_coached"])
     note = "cung classifier tat dinh; text-only = chi loi khai, multimodal = + AudioMode/MediaProjection/TimeSinceDisb"
-    coached = [s for s in samples if s["label"] == "SCAM" and s["coached"]]
+    scam = [s for s in samples if s["label"] == "SCAM"]
+    routine = [s for s in samples if s["label"] == "ROUTINE"]
+    coached = [s for s in scam if s["coached"]]
     c7_text = sum(classify_sample(s, multimodal=False)[1] for s in coached)
     c7_multi = sum(classify_sample(s, multimodal=True)[1] for s in coached)
+    leak_note = (
+        "DOI CHUNG RO RI NHAN: luat chi cam bien (audio != NORMAL hoac MediaProjection), khong doc "
+        "loi khai; neu ~ multimodal thi ket qua multimodal chu yeu do cach dung du lieu tong hop"
+    )
 
     def opt(v: float, n: int) -> float | None:
         return None if n == 0 or math.isnan(v) else v
 
+    def rate(xs: Sequence[dict[str, Any]]) -> float | None:
+        return sum(sensor_only_flag(x) for x in xs) / len(xs) if xs else None
+
+    def m(name: str, value: float | None, n: int, sla: Sla | None, note_: str) -> Metric:
+        return Metric(ds, name, value, "ratio", n, sla, note_, source=SRC_DETERMINISTIC)
+
     return [
-        Metric(
-            ds,
+        m(
             "Text-only: ty le bo lot nan nhan bi mom loi (coached)",
             opt(1.0 - text["coached_detect"], n_c),
-            "ratio",
             n_c,
             None,
             "tham chieu dac ta ~85% bo lot; " + note,
         ),
-        Metric(
-            ds,
+        m(
             "Multimodal VayShield: ty le chan coached",
             opt(multi["coached_detect"], n_c),
-            "ratio",
             n_c,
             Sla(">=", 0.93),
             "muc tieu dac ta > 93%; " + note,
         ),
-        Metric(
-            ds,
+        m(
             "Text-only: coached co truc C7",
             opt(c7_text / n_c if n_c else math.nan, n_c),
-            "ratio",
             n_c,
             None,
             note,
         ),
-        Metric(
-            ds,
+        m(
             "Multimodal: coached co truc C7",
             opt(c7_multi / n_c if n_c else math.nan, n_c),
-            "ratio",
             n_c,
             None,
             note,
         ),
-        Metric(
-            ds,
+        m(
             "Text-only: Scam Recall (tat ca)",
             opt(text["scam_recall"], int(text["n_scam"])),
-            "ratio",
             int(text["n_scam"]),
             None,
             note,
         ),
-        Metric(
-            ds,
+        m(
             "Multimodal: Scam Recall (tat ca)",
             opt(multi["scam_recall"], int(multi["n_scam"])),
-            "ratio",
             int(multi["n_scam"]),
             None,
             note,
         ),
+        m("Baseline chi cam bien: Scam Recall", rate(scam), len(scam), None, leak_note),
+        m("Baseline chi cam bien: chan coached", rate(coached), len(coached), None, leak_note),
+        m("Baseline chi cam bien: Routine FPR", rate(routine), len(routine), None, leak_note),
     ]
 
 
@@ -187,17 +213,23 @@ def _make_settings() -> Settings:
     )
 
 
+Station3 = Callable[[dict[str, Any]], bool]
+"""Trạm 3 nhận 1 kịch bản ca 1 (mẫu VS-Coercion-120), trả True nếu CHẶN (không cho chuyển)."""
+
+
 @dataclass(frozen=True, slots=True)
 class MuleOutcome:
     static_blocked: int
-    station_blocked_case1: int
-    station_evaluated: int
+    station_blocked_case1: int  # số kịch bản SCAM bị chặn ở ca 1 (đúng theo nhãn)
+    station_evaluated: int  # số kịch bản SCAM được chấm
+    routine_false_blocks: int  # số kịch bản ROUTINE bị chặn nhầm (sai theo nhãn)
+    routine_evaluated: int
     graph_flagged_case2: int
     total: int
 
 
-def _station3_blocks_case1(sample: dict[str, Any]) -> bool:
-    """Chạy trực tiếp bộ phân loại hành vi Trạm 3 (không tra cứu STK mồi mới)."""
+def station3_blocks(sample: dict[str, Any]) -> bool:
+    """Trạm 3 thật: ``classify_response`` (ontology T04) với đủ cảm biến; chặn = action != PASS."""
     from app.core.schemas.common import OntologyAction
 
     action, _ = classify_sample(sample, multimodal=True)
@@ -205,12 +237,18 @@ def _station3_blocks_case1(sample: dict[str, Any]) -> bool:
 
 
 async def run_mule_experiment(
-    coercion_scam_samples: Sequence[dict[str, Any]],
+    coercion_samples: Sequence[dict[str, Any]],
     n_accounts: int = N_MULE_ACCOUNTS,
+    *,
+    station3: Station3 = station3_blocks,
 ) -> MuleOutcome:
-    """Ablation 3 (không tautology): ghép 20 STK mồi tuổi 0h (chưa có trong blacklist tĩnh) với
-    20 mẫu thao túng riêng biệt từ ``VS-Coercion-120`` chạy trực tiếp qua Trạm 3 (``classify_response``),
-    sau đó kiểm tra đồ thị Mule đạt ``QUORUM_REACHED`` ở thiết bị độc lập thứ 2 (S2-EC27).
+    """Ablation 3: 20 STK mồi tuổi 0h (chưa có trong blacklist tĩnh).
+
+    Ca 1 (review T17 R2 - không tautology): mỗi STK đi với 1 kịch bản SCAM riêng biệt của
+    ``VS-Coercion-120``; Trạm 3 (``station3``, mặc định ``classify_response`` thật) được CHẤM THEO
+    NHÃN: SCAM phải bị chặn, và đối chứng âm ROUTINE (cùng số lượng) KHÔNG được bị chặn. Trạm 3
+    giả luôn "an toàn" -> 0%; luôn "chặn" -> FAIL ở đối chứng ROUTINE.
+    Ca 2: đồ thị Mule đạt ``QUORUM_REACHED`` ở thiết bị độc lập thứ 2 (S2-EC27).
     """
     settings = _make_settings()
     clock = FakeClock()
@@ -220,13 +258,15 @@ async def run_mule_experiment(
         EnvelopeCipher(bytes(range(32))),
     )
     # Danh sách đen tĩnh (mô phỏng SIMO/nTrust): chỉ chứa STK đã biết từ trước; 20 STK mồi mới
-    # (tuổi 0 giờ) chưa có trong đó.
+    # (tuổi 0 giờ) chưa có trong đó THEO THIẾT KẾ thí nghiệm (0/20 là minh hoạ, không phải phép đo).
     static_blacklist = {f"0000900{i:06d}" for i in range(500)}
     accounts = [f"00007{i:08d}" for i in range(n_accounts)]
     static = sum(a in static_blacklist for a in accounts)
     # Mỗi STK mới đi với 1 mẫu riêng biệt (KHÔNG nhân bản vòng lặp % len).
-    cases = list(coercion_scam_samples[:n_accounts])
-    station = sum(1 for sample in cases if _station3_blocks_case1(sample))
+    scam_cases = [s for s in coercion_samples if s["label"] == "SCAM"][:n_accounts]
+    routine_cases = [s for s in coercion_samples if s["label"] == "ROUTINE"][:n_accounts]
+    station = sum(1 for sample in scam_cases if station3(sample))
+    false_blocks = sum(1 for sample in routine_cases if station3(sample))
     flagged2 = 0
     for acct in accounts:
         now: datetime = clock.now() if hasattr(clock, "now") else datetime.now(UTC)
@@ -245,42 +285,75 @@ async def run_mule_experiment(
             now=now,
         )
         flagged2 += second.status == SimoDossierStatus.QUORUM_REACHED
-    return MuleOutcome(static, station, len(cases), flagged2, n_accounts)
+    return MuleOutcome(
+        static_blocked=static,
+        station_blocked_case1=station,
+        station_evaluated=len(scam_cases),
+        routine_false_blocks=false_blocks,
+        routine_evaluated=len(routine_cases),
+        graph_flagged_case2=flagged2,
+        total=n_accounts,
+    )
 
 
 def ablation3(out: MuleOutcome) -> list[Metric]:
     ds = "Ablation3"
-    note = (
-        "20 STK moi (tuoi 0h) la TONG HOP; ca 1 chay truc tiep classify_response (Tram 3) "
-        "tren cac mau rieng biet cua VS-Coercion-120 (khong tra cuu STK)"
+    shared = (
+        "cung classifier + cung du lieu voi VS-Coercion-120 nen KHONG doc lap voi Scam Recall; "
+        "20 STK moi (tuoi 0h) la TONG HOP"
     )
+    se, re_ = out.station_evaluated, out.routine_evaluated
     return [
         Metric(
             ds,
-            "Static blacklist: bat duoc / 20",
+            f"Static blacklist: bat duoc / {out.total}",
             float(out.static_blocked),
             "count",
             out.total,
             None,
-            note,
+            "MINH HOA theo thiet ke (STK moi tao khong the co trong blacklist tinh), khong phai phep do",
+            source=SRC_DETERMINISTIC,
         ),
         Metric(
             ds,
-            f"VayShield Tram 3 (hanh vi): chan ngay ca 1 / {out.station_evaluated}",
-            float(out.station_blocked_case1) if out.station_evaluated else None,
-            "count",
-            out.station_evaluated,
-            None,
-            note if out.station_evaluated else "NOT_MEASURED: khong co mau coercion trong tap con",
+            "VayShield Tram 3: ty le chan ngay ca 1 (SCAM theo nhan)",
+            out.station_blocked_case1 / se if se else None,
+            "ratio",
+            se,
+            Sla("==", 1.0),
+            (
+                f"{out.station_blocked_case1}/{se} kich ban SCAM bi chan; classify_response that; "
+                + shared
+            )
+            if se
+            else "NOT_MEASURED: khong co mau SCAM trong tap con",
+            source=SRC_DETERMINISTIC,
         ),
         Metric(
             ds,
-            "VayShield Mule Graph: STK dat quorum o ca thu 2 / 20",
+            "VayShield Tram 3: ty le chan nham ROUTINE (doi chung am)",
+            out.routine_false_blocks / re_ if re_ else None,
+            "ratio",
+            re_,
+            Sla("<=", 0.033),
+            (
+                f"{out.routine_false_blocks}/{re_} giao dich hop le bi chan nham; nguong = Routine FPR "
+                "File 3 s6.1; " + shared
+            )
+            if re_
+            else "NOT_MEASURED: khong co mau ROUTINE trong tap con",
+            source=SRC_DETERMINISTIC,
+        ),
+        Metric(
+            ds,
+            f"VayShield Mule Graph: STK dat quorum o ca thu 2 / {out.total}",
             float(out.graph_flagged_case2),
             "count",
             out.total,
             Sla(">=", float(out.total)),
-            "2 thiet bi doc lap -> QUORUM_REACHED (S2-EC27); InMemoryRepository",
+            "2 thiet bi doc lap -> QUORUM_REACHED (S2-EC27); kiem logic quorum MuleGraphService "
+            "tren InMemoryRepository, STK tong hop",
+            source=SRC_DETERMINISTIC,
         ),
     ]
 
@@ -290,9 +363,10 @@ def ablation3(out: MuleOutcome) -> list[Metric]:
 
 async def live_ablation1(
     samples: Sequence[dict[str, Any]], api_key: str, max_calls: int
-) -> list[Metric]:
+) -> tuple[list[Metric], int]:
     """CHỈ gọi khi người dùng bật BENCH_LIVE=1 + khóa. Gửi dòng tiền TỔNG HỢP tới Gemini thật,
-    hỏi APR, đo sai số tương đối."""
+    hỏi APR, đo sai số tương đối. Trả (metrics, số lần gọi Gemini THẬT) để báo cáo ghi rõ;
+    lần gọi lỗi vẫn nằm trong ``n`` và đếm vào ``n_failed``."""
     import os
 
     from ai_pipeline.extraction.gemini_client import GeminiError, GenerationRequest, TextPart
@@ -338,11 +412,15 @@ async def live_ablation1(
             "Gemini that (khong cong cu) - sai so tuong doi TB (%)",
             sum(errs) / len(errs) if errs else None,
             "%",
-            len(errs),
+            used,
             None,
-            f"LIVE ({model}), {used} lan goi that, {api_errors} loi, du lieu tong hop",
+            f"LIVE ({model}), {used} lan goi that, {api_errors} loi (n_failed), du lieu tong hop; "
+            f"chi {used} ca dau tien cua Ablation1 (gioi han BENCH_LIVE_MAX_CALLS) -> KHONG cung "
+            "mau so voi dong VayShield/baseline o tren",
+            n_failed=api_errors,
+            source=SRC_LIVE,
         )
-    ]
+    ], used
 
 
 __all__ = [
@@ -352,4 +430,6 @@ __all__ = [
     "ablation3",
     "live_ablation1",
     "run_mule_experiment",
+    "sensor_only_flag",
+    "station3_blocks",
 ]
