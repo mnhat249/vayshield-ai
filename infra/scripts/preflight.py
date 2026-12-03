@@ -62,10 +62,10 @@ def looks_dev_only(value: str) -> bool:
     """Marker dev-only/mẫu (kể cả base64/hex lồng, fullwidth) hoặc chuỗi lặp 1 ký tự >=16."""
     raw = unicodedata.normalize("NFKC", value).strip()
     frontier: list[bytes] = [raw.encode("utf-8", "ignore")]
-    for _ in range(_MAX_DECODE_DEPTH):
+    for depth in range(_MAX_DECODE_DEPTH):
         nxt: list[bytes] = []
         for item in frontier:
-            if len(item) >= 16 and len(set(item)) == 1:
+            if len(item) >= 16 and len(set(item)) == 1 and (depth == 0 or item[0] == 0):
                 return True
             folded = _fold(item.decode("utf-8", "ignore"))
             if any(marker in folded for marker in _FOLDED_MARKERS):

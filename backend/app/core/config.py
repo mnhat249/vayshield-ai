@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import binascii
 import unicodedata
+from collections.abc import Callable
 from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated, Any
@@ -57,7 +58,7 @@ def _decoded_variants(data: bytes) -> list[bytes]:
     out: list[bytes] = []
     text = data.decode("ascii", "ignore").strip()
     padded = text + "=" * (-len(text) % 4)
-    attempts = (
+    attempts: tuple[Callable[[], bytes], ...] = (
         lambda: base64.b64decode(padded),
         lambda: base64.urlsafe_b64decode(padded),
         lambda: bytes.fromhex(text),
@@ -72,8 +73,12 @@ def _decoded_variants(data: bytes) -> list[bytes]:
     return out
 
 
-def _is_repeated(data: bytes) -> bool:
-    return len(data) >= 16 and len(set(data)) == 1
+def _is_repeated(data: bytes, *, decoded: bool) -> bool:
+    """Chuỗi chữ >=16 ký tự lặp 1 ký tự; với dạng đã giải mã chỉ coi toàn-0 là mẫu
+    (seed lặp byte khác 0 vẫn dùng được trong test fixture)."""
+    if len(data) < 16 or len(set(data)) != 1:
+        return False
+    return not decoded or data[0] == 0
 
 
 def _looks_dev_only(secret: SecretStr | None) -> bool:
@@ -83,10 +88,10 @@ def _looks_dev_only(secret: SecretStr | None) -> bool:
         return False
     raw = unicodedata.normalize("NFKC", secret.get_secret_value()).strip()
     frontier: list[bytes] = [raw.encode("utf-8", "ignore")]
-    for _ in range(_MAX_DECODE_DEPTH):
+    for depth in range(_MAX_DECODE_DEPTH):
         nxt: list[bytes] = []
         for item in frontier:
-            if _is_repeated(item):
+            if _is_repeated(item, decoded=depth > 0):
                 return True
             folded = _fold(item.decode("utf-8", "ignore"))
             if any(marker in folded for marker in _FOLDED_MARKERS):

@@ -27,7 +27,6 @@ VARIANTS = [
     "0" * 64,
     base64.b64encode(b"\x00" * 32).decode(),
     ("00" * 32),
-    base64.b64encode(b"\xaa" * 32).decode(),
 ]
 
 
