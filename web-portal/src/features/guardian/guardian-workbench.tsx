@@ -24,12 +24,205 @@ import {
 } from "@/lib/api-client";
 import { ONTOLOGY_AXIS_PLAIN_VI } from "@/lib/microcopy";
 import { cleanPairingCode, isValidPairingCode } from "@/lib/pairing-code";
+import {
+  getBrowserPushEnv,
+  getPermissionState,
+  getPushSupport,
+  hasValidSubscription,
+  registerServiceWorker,
+  subscribeForPush,
+  unsubscribePush,
+  watchNotificationPermission,
+  type PushEnv,
+} from "@/lib/push";
+import type { WebPushSubscription } from "@/lib/push";
 import type {
   AlertDigestPayload,
   EmergencyAlertPayload,
   RescueCardType,
 } from "@/lib/sse-types";
 import { useVayShieldStore } from "@/stores/useVayShieldStore";
+
+type PushUiState =
+  | "checking"
+  | "ready"
+  | "granted"
+  | "denied"
+  | "unsupported"
+  | "subscribe-failed"
+  | "ios-needs-install"
+  | "no-vapid-key";
+
+const PUSH_FLAG_PREFIX = "vayshield.guardian.push-sent.";
+
+// Cờ "subscription đã gửi qua pair-confirm" — lưu riêng theo linkId (store nằm ngoài vùng task).
+// Giữ thêm bản trong bộ nhớ để localStorage lỗi vẫn đúng trong phiên.
+const pushSentMemory = new Map<string, boolean>();
+
+function readPushSentFlag(linkId: string): boolean {
+  const mem = pushSentMemory.get(linkId);
+  if (mem !== undefined) return mem;
+  try {
+    return window.localStorage.getItem(PUSH_FLAG_PREFIX + linkId) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function __resetPushSentMemoryForTests(): void {
+  pushSentMemory.clear();
+}
+
+function writePushSentFlag(linkId: string, sent: boolean): void {
+  pushSentMemory.set(linkId, sent);
+  try {
+    if (sent) window.localStorage.setItem(PUSH_FLAG_PREFIX + linkId, "1");
+    else window.localStorage.removeItem(PUSH_FLAG_PREFIX + linkId);
+  } catch {
+    // bỏ qua: bản trong bộ nhớ vẫn đúng trong phiên
+  }
+}
+
+function isEndpointNotAllowed(err: unknown): boolean {
+  const e = err as { status?: number; details?: Array<{ field?: string }> } | null;
+  return (
+    e?.status === 422 &&
+    Array.isArray(e.details) &&
+    e.details.some((d) => d.field === "body.webpush_subscription.endpoint")
+  );
+}
+
+function derivePushState(env: PushEnv | null): PushUiState {
+  if (!env) return "checking";
+  const support = getPushSupport(env);
+  if (support !== "supported") return support;
+  const perm = getPermissionState(env);
+  if (perm === "denied") return "denied";
+  return perm === "default" ? "ready" : "granted";
+}
+
+function PairedPushNotice({ state, sent }: { state: PushUiState; sent: boolean }) {
+  if (state === "denied") {
+    return (
+      <Alert variant="caution">
+        <AlertDescription>
+          Thông báo đang bị chặn. Để nhận cảnh báo khi đóng tab, hãy mở lại quyền thông báo trong
+          cài đặt của trình duyệt cho trang này, rồi nhờ người thân tạo mã mới để ghép đôi lại.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (sent && state === "granted") {
+    return (
+      <Alert variant="safe">
+        <CheckCircle size={16} weight="fill" aria-hidden="true" />
+        <AlertDescription>
+          Đã bật thông báo khẩn cho kết nối này. Bạn vẫn nhận được cảnh báo khi đóng tab.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "subscribe-failed") {
+    return (
+      <Alert variant="caution">
+        <AlertDescription>
+          Chưa đăng ký được thông báo trên trình duyệt này. Bạn có thể thử ghép đôi lại sau; hiện
+          hãy giữ tab mở hoặc dùng số điện thoại dự phòng.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "unsupported") {
+    return (
+      <Alert variant="caution">
+        <AlertDescription>
+          Trình duyệt này không nhận thông báo khi đóng tab. Giữ tab mở hoặc dùng số điện thoại dự
+          phòng.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "ios-needs-install") {
+    return (
+      <Alert variant="caution">
+        <AlertDescription>
+          Để nhận thông báo khi đóng tab, hãy cài VayShield từ Chia sẻ &rarr; Thêm vào MH chính, mở
+          từ Màn hình chính rồi ghép đôi lại.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "no-vapid-key") {
+    return (
+      <Alert variant="caution">
+        <AlertDescription>
+          Hệ thống chưa bật thông báo đẩy. Hãy giữ tab mở để nhận cảnh báo.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  return (
+    <Alert variant="caution">
+      <AlertDescription>
+        Thông báo khi đóng tab chưa bật cho kết nối này. Để bật: nhờ người thân tạo mã mới rồi ghép
+        đôi lại trên trình duyệt này (cho phép thông báo khi được hỏi).
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+function PairingPushNotice({ state }: { state: PushUiState }) {
+  if (state === "ios-needs-install") {
+    return (
+      <Alert variant="caution">
+        <AlertTitle>Cài ứng dụng để nhận thông báo trên iPhone</AlertTitle>
+        <AlertDescription>
+          Bấm nút Chia sẻ của Safari, chọn &ldquo;Thêm vào MH chính&rdquo;. Cài VayShield vào Màn
+          hình chính trước, mở từ biểu tượng đó, vào trang Người thân rồi mới nhập mã.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "denied") {
+    return (
+      <Alert variant="caution">
+        <AlertDescription>
+          Thông báo đang bị chặn. Bạn vẫn kết nối được, nhưng để nhận cảnh báo khi đóng tab, hãy mở
+          lại quyền thông báo trong cài đặt của trình duyệt trước khi nhập mã.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "unsupported") {
+    return (
+      <Alert variant="caution">
+        <AlertDescription>
+          Trình duyệt này chưa hỗ trợ thông báo đẩy. Hãy giữ tab mở, hoặc để lại số điện thoại dự
+          phòng.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "no-vapid-key") {
+    return (
+      <Alert variant="caution">
+        <AlertDescription>
+          Chưa bật thông báo trên trình duyệt này. Bạn vẫn kết nối được và nhận cảnh báo khi tab
+          đang mở.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "ready") {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Khi bấm &ldquo;Kết nối bảo hộ&rdquo;, trình duyệt sẽ hỏi quyền gửi thông báo khẩn. Bạn có
+        thể từ chối mà vẫn kết nối được.
+      </p>
+    );
+  }
+  return null;
+}
 
 interface GuardianWorkbenchProps {
   initialCode?: string;
@@ -53,7 +246,64 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
   const [isSendingRescue, setIsSendingRescue] = useState(false);
   const [rescueDeliveredAt, setRescueDeliveredAt] = useState<string | null>(null);
 
+  const [pushState, setPushState] = useState<PushUiState>("checking");
+  const [pushSent, setPushSent] = useState(false);
+
   const { speak } = useVietnameseVoice();
+
+  // Đăng ký service worker khi vào /guardian (không xin quyền ở bước này) và theo dõi đổi quyền.
+  useEffect(() => {
+    const env = getBrowserPushEnv();
+    if (!env) return;
+    setPushState(derivePushState(env));
+    if (getPushSupport(env) === "supported") void registerServiceWorker(env);
+    return watchNotificationPermission(() => {
+      const fresh = getBrowserPushEnv();
+      if (fresh) setPushState(derivePushState(fresh));
+    });
+  }, []);
+
+  const linkId = guardianSession?.linkId ?? null;
+  useEffect(() => {
+    if (!linkId) {
+      setPushSent(false);
+      return;
+    }
+    const flagged = readPushSentFlag(linkId);
+    setPushSent(flagged);
+    if (!flagged) return;
+    // Cờ chỉ đáng tin nếu subscription còn và đúng key VAPID hiện tại.
+    let cancelled = false;
+    const env = getBrowserPushEnv();
+    if (!env) return;
+    void hasValidSubscription(env).then((check) => {
+      if (cancelled || check !== "invalid") return;
+      writePushSentFlag(linkId, false);
+      setPushSent(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [linkId]);
+
+  // Xin quyền + subscribe (chỉ gọi từ hành động ghép đôi). Quá hạn hoặc lỗi -> null.
+  const attemptPush = async (): Promise<WebPushSubscription | null> => {
+    const env = getBrowserPushEnv();
+    if (!env) return null;
+    if (getPushSupport(env) !== "supported") {
+      setPushState(derivePushState(env));
+      return null;
+    }
+    // Không timeout ở đây: người dùng có thể đọc hộp thoại quyền lâu; push.ts tự giới hạn pha subscribe.
+    const sub = await subscribeForPush(env).catch(() => null);
+    const after = getBrowserPushEnv();
+    if (after) {
+      const next = derivePushState(after);
+      // Đã cấp quyền nhưng không có subscription dùng được (vd host ngoài allowlist).
+      setPushState(!sub && next === "granted" ? "subscribe-failed" : next);
+    }
+    return sub;
+  };
 
   useEffect(() => {
     if (initialCode && !pairingCode) {
@@ -94,17 +344,35 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
     setPairError(null);
     try {
       const contactValue = fallbackContact.trim();
-      const res = await confirmFamilyPairing({
-        pairing_code: cleaned,
-        consent_accepted: true,
-        webpush_subscription: null,
-        fallback_contact: contactValue
-          ? {
-              channel: contactValue.includes("@") ? "EMAIL" : "SMS",
-              value: contactValue,
-            }
-          : null,
-      });
+      // Từ chối quyền hoặc lỗi push KHÔNG chặn ghép đôi.
+      const webpushSubscription = await attemptPush().catch(() => null);
+      const send = (sub: WebPushSubscription | null) =>
+        confirmFamilyPairing({
+          pairing_code: cleaned,
+          consent_accepted: true,
+          webpush_subscription: sub,
+          fallback_contact: contactValue
+            ? {
+                channel: contactValue.includes("@") ? "EMAIL" : "SMS",
+                value: contactValue,
+              }
+            : null,
+        });
+      let sentSub = webpushSubscription;
+      let res;
+      try {
+        res = await send(webpushSubscription);
+      } catch (err) {
+        // Backend từ chối host push -> thử lại đúng 1 lần không kèm push để khỏi khoá mã.
+        if (webpushSubscription && isEndpointNotAllowed(err)) {
+          sentSub = null;
+          res = await send(null);
+        } else {
+          throw err;
+        }
+      }
+      writePushSentFlag(res.link_id, Boolean(sentSub));
+      setPushSent(Boolean(sentSub));
       setGuardianSession({
         linkId: res.link_id,
         guardianAlias: res.guardian_alias,
@@ -194,6 +462,8 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
             hiệu lừa đảo. Bạn không thấy số tiền vay hay lịch sử giao dịch của người thân.
           </p>
 
+          <PairingPushNotice state={pushState} />
+
           <Button
             type="submit"
             size="lg"
@@ -242,6 +512,10 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
             variant="ghost"
             size="sm"
             onClick={() => {
+              if (guardianSession) writePushSentFlag(guardianSession.linkId, false);
+              // Máy dùng chung không được nhận tiếp cảnh báo có nhãn người vay.
+              const env = getBrowserPushEnv();
+              if (env) void unsubscribePush(env).catch(() => {});
               setGuardianSession(null);
               setActiveAlert(null);
               toast.info("Đã ngắt phiên bảo hộ trên máy này.");
@@ -252,6 +526,8 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
           </Button>
         </div>
       </header>
+
+      <PairedPushNotice state={pushState} sent={pushSent} />
 
       {activeAlert ? (
         <section className="space-y-4">
