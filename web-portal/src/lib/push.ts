@@ -5,12 +5,18 @@ export type WebPushSubscription = components["schemas"]["WebPushSubscription"];
 export type PushSupport = "supported" | "unsupported" | "ios-needs-install" | "no-vapid-key";
 export type PushPermissionState = "granted" | "denied" | "default" | "unavailable";
 
+interface PushSubscriptionLike {
+  options?: { applicationServerKey?: ArrayBuffer | null };
+  unsubscribe?(): Promise<boolean>;
+  toJSON(): unknown;
+}
+
 interface PushManagerLike {
-  getSubscription(): Promise<{ toJSON(): unknown } | null>;
+  getSubscription(): Promise<PushSubscriptionLike | null>;
   subscribe(opts: {
     userVisibleOnly: boolean;
     applicationServerKey: BufferSource;
-  }): Promise<{ toJSON(): unknown }>;
+  }): Promise<PushSubscriptionLike>;
 }
 
 /** Phần môi trường trình duyệt cần cho push — truyền giả khi test. */
@@ -30,6 +36,29 @@ export interface PushEnv {
   } | null;
 }
 
+/**
+ * Nhân bản từ backend/app/services/realtime/senders.py (ALLOWED_PUSH_HOST_SUFFIXES).
+ * Backend trả 422 và tăng fail_attempts nếu endpoint ngoài danh sách -> kiểm trước khi gửi.
+ */
+export const PUSH_ALLOWED_HOST_SUFFIXES = [
+  "fcm.googleapis.com",
+  "push.apple.com",
+  "push.services.mozilla.com",
+  "notify.windows.com",
+  "push.api.chrome.google.com",
+] as const;
+
+export function isAllowedPushEndpoint(endpoint: string): boolean {
+  try {
+    const u = new URL(endpoint);
+    if (u.protocol !== "https:") return false;
+    const host = u.hostname.toLowerCase().replace(/\.$/, "");
+    return PUSH_ALLOWED_HOST_SUFFIXES.some((x) => host === x || host.endsWith("." + x));
+  } catch {
+    return false;
+  }
+}
+
 export const GUARDIAN_PATH = "/guardian";
 
 /** Chỉ cho phép đường dẫn tương đối cùng origin; còn lại về /guardian. */
@@ -40,7 +69,8 @@ export function safeOpenPath(path: unknown, origin: string = "https://app.invali
     return GUARDIAN_PATH;
   }
   try {
-    if (new URL(path, origin).origin !== origin) return GUARDIAN_PATH;
+    const resolved = new URL(path, origin);
+    if (resolved.origin !== origin || resolved.pathname.startsWith("//")) return GUARDIAN_PATH;
   } catch {
     return GUARDIAN_PATH;
   }
@@ -72,9 +102,9 @@ function isIos(env: PushEnv): boolean {
 }
 
 export function getPushSupport(env: PushEnv): PushSupport {
+  if (!env.vapidPublicKey) return "no-vapid-key";
   if (isIos(env) && !env.isStandalone) return "ios-needs-install";
   if (!env.serviceWorker || !env.hasPushManager || !env.notification) return "unsupported";
-  if (!env.vapidPublicKey) return "no-vapid-key";
   return "supported";
 }
 
@@ -89,6 +119,31 @@ export function urlBase64ToUint8Array(key: string): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(new ArrayBuffer(raw.length));
   for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
   return out;
+}
+
+function sameKey(a: ArrayBuffer | null | undefined, b: Uint8Array): boolean {
+  if (!a) return false;
+  const x = new Uint8Array(a);
+  return x.length === b.length && x.every((v, i) => v === b[i]);
+}
+
+/** Theo dõi quyền thông báo đổi ngoài trang; trả hàm huỷ. */
+export function watchNotificationPermission(onChange: () => void): () => void {
+  if (typeof navigator === "undefined" || !navigator.permissions?.query) return () => {};
+  let status: PermissionStatus | null = null;
+  let cancelled = false;
+  navigator.permissions
+    .query({ name: "notifications" })
+    .then((st) => {
+      if (cancelled) return;
+      status = st;
+      st.onchange = onChange;
+    })
+    .catch(() => {});
+  return () => {
+    cancelled = true;
+    if (status) status.onchange = null;
+  };
 }
 
 /** Đăng ký service worker; không ném lỗi. */
@@ -108,7 +163,7 @@ function toContractShape(raw: unknown): WebPushSubscription | null {
   const k = r.keys as { p256dh?: unknown; auth?: unknown } | undefined;
   if (typeof r.endpoint !== "string" || !k) return null;
   if (typeof k.p256dh !== "string" || typeof k.auth !== "string") return null;
-  if (!r.endpoint.startsWith("https://")) return null;
+  if (!r.endpoint.startsWith("https://") || !isAllowedPushEndpoint(r.endpoint)) return null;
   if (r.endpoint.length < 10 || r.endpoint.length > 1000) return null;
   if (k.p256dh.length < 10 || k.p256dh.length > 200) return null;
   if (k.auth.length < 8 || k.auth.length > 100) return null;
@@ -134,11 +189,18 @@ export async function subscribeForPush(env: PushEnv): Promise<WebPushSubscriptio
     await sw.register("/sw.js", { scope: "/" });
     const registration = await sw.ready;
     const existing = await registration.pushManager.getSubscription();
+    const wanted = urlBase64ToUint8Array(vapid);
+    let reusable = existing;
+    if (existing && !sameKey(existing.options?.applicationServerKey, wanted)) {
+      // Subscription gắn key VAPID khác -> push chết lặng lẽ; huỷ và tạo mới.
+      await existing.unsubscribe?.();
+      reusable = null;
+    }
     const subscription =
-      existing ??
+      reusable ??
       (await registration.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapid),
+        applicationServerKey: wanted,
       }));
     return toContractShape(subscription.toJSON());
   } catch {

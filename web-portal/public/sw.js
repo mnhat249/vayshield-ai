@@ -9,7 +9,8 @@ function safeOpenPath(path, origin) {
     return "/guardian";
   }
   try {
-    if (new URL(path, origin).origin !== origin) return "/guardian";
+    const resolved = new URL(path, origin);
+    if (resolved.origin !== origin || resolved.pathname.startsWith("//")) return "/guardian";
   } catch {
     return "/guardian";
   }

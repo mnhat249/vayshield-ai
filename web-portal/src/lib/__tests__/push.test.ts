@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
+  isAllowedPushEndpoint,
+  PUSH_ALLOWED_HOST_SUFFIXES,
   getPushSupport,
   safeOpenPath,
   subscribeForPush,
@@ -14,7 +16,7 @@ const KEY = "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3
 function makeEnv(over: Partial<PushEnv> & { perm?: NotificationPermission; sub?: unknown } = {}) {
   const { perm, sub, ...rest } = over;
   const toJSON = () => ({
-    endpoint: "https://push.example.com/send/abc123456",
+    endpoint: "https://fcm.googleapis.com/fcm/send/abc123456",
     keys: { p256dh: "p256dh-key-value", auth: "auth-secret-1" },
   });
   const subscription = sub ?? { toJSON };
@@ -40,16 +42,20 @@ function makeEnv(over: Partial<PushEnv> & { perm?: NotificationPermission; sub?:
 const IOS = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit Safari/604.1";
 
 describe("getPushSupport", () => {
-  it("EC-UX15: iOS Safari không standalone -> ios-needs-install, không xin quyền", async () => {
+  it("EC-UX05: iOS Safari không standalone -> ios-needs-install, không xin quyền", async () => {
     const { env, requestPermission, subscribe } = makeEnv({ userAgent: IOS });
     expect(getPushSupport(env)).toBe("ios-needs-install");
     expect(await subscribeForPush(env)).toBeNull();
     expect(requestPermission).not.toHaveBeenCalled();
     expect(subscribe).not.toHaveBeenCalled();
   });
-  it("EC-UX15: iPadOS (UA Macintosh + touch) cũng cần cài", () => {
+  it("EC-UX05: iPadOS (UA Macintosh + touch) cũng cần cài", () => {
     const { env } = makeEnv({ userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X)", maxTouchPoints: 5 });
     expect(getPushSupport(env)).toBe("ios-needs-install");
+  });
+  it("no-vapid-key được kiểm trước iOS", () => {
+    const { env } = makeEnv({ userAgent: IOS, vapidPublicKey: undefined });
+    expect(getPushSupport(env)).toBe("no-vapid-key");
   });
   it("iOS đã standalone -> supported", () => {
     const { env } = makeEnv({ userAgent: IOS, isStandalone: true });
@@ -72,14 +78,16 @@ describe("subscribeForPush", () => {
     const { env } = makeEnv();
     const sub = await subscribeForPush(env);
     expect(sub).toEqual({
-      endpoint: "https://push.example.com/send/abc123456",
+      endpoint: "https://fcm.googleapis.com/fcm/send/abc123456",
       keys: { p256dh: "p256dh-key-value", auth: "auth-secret-1" },
     });
   });
   it("tái dùng subscription sẵn có, không subscribe mới", async () => {
     const existing = {
+      options: { applicationServerKey: urlBase64ToUint8Array(KEY).buffer },
+      unsubscribe: vi.fn(async () => true),
       toJSON: () => ({
-        endpoint: "https://push.example.com/old-endpoint",
+        endpoint: "https://fcm.googleapis.com/fcm/old-endpoint",
         keys: { p256dh: "p256dh-old-key", auth: "auth-old-1" },
       }),
     };
@@ -88,6 +96,35 @@ describe("subscribeForPush", () => {
     const sub = await subscribeForPush(env);
     expect(sub?.endpoint).toContain("old-endpoint");
     expect(subscribe).not.toHaveBeenCalled();
+  });
+  it("VAPID key đổi: subscription cũ khác key -> unsubscribe rồi subscribe mới", async () => {
+    const other = urlBase64ToUint8Array(KEY);
+    other[1] = other[1] ^ 0xff;
+    const old = {
+      options: { applicationServerKey: other.buffer },
+      unsubscribe: vi.fn(async () => true),
+      toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/old-endpoint", keys: { p256dh: "p256dh-old-key", auth: "auth-old-1" } }),
+    };
+    const { env, subscribe, getSubscription } = makeEnv();
+    getSubscription.mockResolvedValueOnce(old);
+    const sub = await subscribeForPush(env);
+    expect(old.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    expect(sub?.endpoint).toContain("abc123456");
+  });
+  it("subscription cũ không có options.applicationServerKey -> tạo mới", async () => {
+    const old = { unsubscribe: vi.fn(async () => true), toJSON: () => ({}) };
+    const { env, subscribe, getSubscription } = makeEnv();
+    getSubscription.mockResolvedValueOnce(old);
+    await subscribeForPush(env);
+    expect(old.unsubscribe).toHaveBeenCalled();
+    expect(subscribe).toHaveBeenCalled();
+  });
+  it("endpoint ngoài allowlist backend -> null", async () => {
+    const { env } = makeEnv({
+      sub: { toJSON: () => ({ endpoint: "https://push.example.com/send/abc123456", keys: { p256dh: "p256dh-key-value", auth: "auth-secret-1" } }) },
+    });
+    expect(await subscribeForPush(env)).toBeNull();
   });
   it("từ chối quyền -> null, không subscribe", async () => {
     const { env, subscribe } = makeEnv({ perm: "denied" });
@@ -111,16 +148,16 @@ describe("subscribeForPush", () => {
     expect(await subscribeForPush(env)).toBeNull();
   });
   it("keys thiếu -> null", async () => {
-    const { env } = makeEnv({ sub: { toJSON: () => ({ endpoint: "https://a.example.com/aaaa" }) } });
+    const { env } = makeEnv({ sub: { toJSON: () => ({ endpoint: "https://fcm.googleapis.com/aaaa" }) } });
     expect(await subscribeForPush(env)).toBeNull();
   });
   it.each([
     ["endpoint 9", "https://a", "p256dh-key-value", "auth-secret-1"],
-    ["endpoint 1001", "https://" + "a".repeat(993), "p256dh-key-value", "auth-secret-1"],
-    ["p256dh 9", "https://a.example.com/aaaa", "a".repeat(9), "auth-secret-1"],
-    ["p256dh 201", "https://a.example.com/aaaa", "a".repeat(201), "auth-secret-1"],
-    ["auth 7", "https://a.example.com/aaaa", "p256dh-key-value", "a".repeat(7)],
-    ["auth 101", "https://a.example.com/aaaa", "p256dh-key-value", "a".repeat(101)],
+    ["endpoint 1001", "https://fcm.googleapis.com/" + "a".repeat(975), "p256dh-key-value", "auth-secret-1"],
+    ["p256dh 9", "https://fcm.googleapis.com/aaaa", "a".repeat(9), "auth-secret-1"],
+    ["p256dh 201", "https://fcm.googleapis.com/aaaa", "a".repeat(201), "auth-secret-1"],
+    ["auth 7", "https://fcm.googleapis.com/aaaa", "p256dh-key-value", "a".repeat(7)],
+    ["auth 101", "https://fcm.googleapis.com/aaaa", "p256dh-key-value", "a".repeat(101)],
   ])("biên độ dài contract: %s -> null", async (_n, endpoint, p256dh, auth) => {
     const { env } = makeEnv({ sub: { toJSON: () => ({ endpoint, keys: { p256dh, auth } }) } });
     expect(await subscribeForPush(env)).toBeNull();
@@ -133,6 +170,23 @@ describe("subscribeForPush", () => {
     await subscribeForPush(env);
     spies.forEach((s) => expect(s).not.toHaveBeenCalled());
     spies.forEach((s) => s.mockRestore());
+  });
+});
+
+describe("allowlist push host", () => {
+  it("khớp 5 hậu tố trong backend senders.py", () => {
+    const py = readFileSync(path.resolve(__dirname, "../../../../backend/app/services/realtime/senders.py"), "utf8");
+    const block = py.match(/ALLOWED_PUSH_HOST_SUFFIXES[^=]*=\s*\(([\s\S]*?)\)/)?.[1] ?? "";
+    const fromPy = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    expect([...PUSH_ALLOWED_HOST_SUFFIXES].sort()).toEqual(fromPy.sort());
+    expect(fromPy.length).toBe(5);
+  });
+  it("kiểm host đúng hoặc subdomain, không khớp đuôi giả", () => {
+    expect(isAllowedPushEndpoint("https://fcm.googleapis.com/x")).toBe(true);
+    expect(isAllowedPushEndpoint("https://web.push.apple.com/x")).toBe(true);
+    expect(isAllowedPushEndpoint("https://evilfcm.googleapis.com/x")).toBe(false);
+    expect(isAllowedPushEndpoint("https://fcm.googleapis.com.evil.example/x")).toBe(false);
+    expect(isAllowedPushEndpoint("http://fcm.googleapis.com/x")).toBe(false);
   });
 });
 
@@ -163,6 +217,9 @@ describe("safeOpenPath", () => {
     expect(safeOpenPath(p)).toBe(p);
     expect(new URL(p, "https://app.example").origin).toBe("https://app.example");
   });
+  it("pathname sau resolve bắt đầu // -> /guardian", () => {
+    expect(safeOpenPath("/.//evil.example")).toBe("/guardian");
+  });
   it("giữ đường dẫn tương đối hợp lệ", () => {
     const p = "/guardian?esc=3f2b8c1e-1111-4222-8333-444455556666";
     expect(safeOpenPath(p)).toBe(p);
@@ -176,6 +233,28 @@ describe("safeOpenPath", () => {
     expect(sw).toMatch(/safeOpenPath\(/);
     expect(sw).toContain("\\u0000-\\u001f\\u007f");
     expect(sw).toContain(".origin !== origin");
+    expect(sw).toContain('.pathname.startsWith("//")');
+  });
+  it("vm: không có cửa sổ cùng origin -> openWindow nhận URL cùng origin", async () => {
+    const vm = await import("node:vm");
+    const sw = readFileSync(path.resolve(__dirname, "../../../public/sw.js"), "utf8");
+    const origin = "https://app.example";
+    const handlers: Record<string, (e: unknown) => void> = {};
+    const opened: string[] = [];
+    const self = {
+      location: { origin },
+      addEventListener: (n: string, h: (e: unknown) => void) => { handlers[n] = h; },
+      clients: { matchAll: async () => [], openWindow: async (u: string) => { opened.push(u); }, claim: async () => {} },
+      registration: { showNotification: async () => {} },
+      skipWaiting: () => {},
+    };
+    vm.runInNewContext(sw, { self, URL });
+    for (const open_path of ["https://evil.example", "/\t/evil.example", "/guardian?esc=2"]) {
+      let p: Promise<unknown> = Promise.resolve();
+      handlers.notificationclick({ notification: { close() {}, data: { open_path } }, waitUntil: (x: Promise<unknown>) => { p = x; } });
+      await p;
+    }
+    expect(opened).toEqual([origin + "/guardian", origin + "/guardian", origin + "/guardian?esc=2"]);
   });
   it("chạy THẬT sw.js trong vm: notificationclick với open_path độc chỉ mở URL cùng origin", async () => {
     const vm = await import("node:vm");
