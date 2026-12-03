@@ -47,7 +47,13 @@ from app.finance import (
 from PIL import Image, ImageDraw
 from pydantic import SecretStr
 
-from bench_core import DATASET_DIR, Metric, Sla
+from bench_core import (
+    DATASET_DIR,
+    SRC_DETERMINISTIC,
+    SRC_ORACLE,
+    Metric,
+    Sla,
+)
 
 APR_TOLERANCE_PCT = 0.05
 
@@ -345,40 +351,45 @@ def score_brand_spoof_lookalike() -> tuple[int, int, int, int]:
 
 
 def compute_apr_metrics(results: Sequence[ContractResult]) -> list[Metric]:
-    """Tính APR MAE và tỷ lệ giải thành công — mẫu có expected_apr nhưng giải lỗi KHÔNG bị bỏ qua."""
+    """APR MAE + tỷ lệ giải thành công. Mẫu có ``expected_apr`` mà bộ giải trả None vẫn nằm trong
+    mẫu số ``n`` (đếm vào ``n_failed``); MAE chỉ tính trên ``n_ok`` mẫu và FAIL khi ``n_failed > 0``
+    (review T17 R3: không để mẫu lỗi biến mất làm đẹp sai số)."""
     ds = "VS-Contract-80"
     expected_rows = [r for r in results if r.expected_apr is not None]
     errs = [r.abs_err_pct for r in expected_rows if r.abs_err_pct is not None]
-    failed = len(expected_rows) - len(errs)
-    if not expected_rows:
-        mae_val: float | None = None
-        mae_note = (
-            "oracle fake + bo giai app.finance vs nhan APR_VN-365; KHONG do OCR Gemini that "
-            "(khong co mau APR trong tap con)"
-        )
-        solve_val: float | None = None
-    elif failed > 0:
-        # Không bao giờ để mẫu giải thất bại ẩn sau MAE nhỏ: ép FAIL bằng +inf.
-        mae_val = float("inf")
-        mae_note = (
-            f"FAIL: {failed}/{len(expected_rows)} mau co expected_apr nhung bo giai tra None "
-            "(khong duoc bo qua mau loi khi tinh MAE)"
-        )
-        solve_val = len(errs) / len(expected_rows)
+    n = len(expected_rows)
+    failed = n - len(errs)
+    base = "oracle fake + bo giai app.finance vs nhan APR_VN-365; KHONG do OCR Gemini that"
+    if n == 0:
+        mae_note = base + " (khong co mau APR trong tap con)"
     else:
-        mae_val = sum(errs) / len(errs)
-        mae_note = "oracle fake + bo giai app.finance vs nhan APR_VN-365; KHONG do OCR Gemini that"
-        solve_val = 1.0
+        mae_note = (
+            f"{base}; n_ok={n - failed}, n_failed={failed}, "
+            f"ty le giai loi={failed / n * 100:.2f}%"
+            + ("; FAIL vi co mau giai loi (MAE chi tren n_ok)" if failed else "")
+        )
     return [
-        Metric(ds, "APR MAE (pp)", mae_val, "pp", len(expected_rows), Sla("<", 0.05), mae_note),
+        Metric(
+            ds,
+            "APR MAE (pp)",
+            sum(errs) / len(errs) if errs else None,
+            "pp",
+            n,
+            Sla("<", 0.05),
+            mae_note,
+            n_failed=failed,
+            source=SRC_ORACLE,
+        ),
         Metric(
             ds,
             "APR Solve Success Rate",
-            solve_val,
+            len(errs) / n if n else None,
             "ratio",
-            len(expected_rows),
+            n,
             Sla("==", 1.0),
-            "ty le mau co expected_apr giai duoc khong bi None (chong bo qua mau loi)",
+            "ty le mau co expected_apr giai duoc (khong None); mau loi nam o cot n_loi",
+            n_failed=failed,
+            source=SRC_ORACLE,
         ),
     ]
 
@@ -437,7 +448,9 @@ async def run_contract(
             "ratio",
             len(adv_rows),
             Sla("==", 1.0),
-            "oracle bao co 'doi phi truoc'; kernel T02 phai raise AdvanceFeeScamError",
+            "oracle chuyen co 'doi phi truoc' tu NHAN -> chi kiem kernel T02 raise "
+            "AdvanceFeeScamError; KHONG do kha nang AI tu phat hien",
+            source=SRC_ORACLE,
         ),
         Metric(
             ds,
@@ -446,8 +459,10 @@ async def run_contract(
             "ratio",
             sp_n,
             Sla(">=", 0.95),
-            f"do that tren lookalike.py + seeds.data.LENDERS (16 FinCo + 10 NHTM); "
-            f"benign FPR={sp_fp}/{sp_benign_n}",
+            f"do that tren lookalike.py + seeds.data.LENDERS (16 FinCo + 10 NHTM) voi "
+            f"{sp_n} mau mao danh + {sp_benign_n} mau vo hai DO RUNNER TU SOAN (KHONG lay tu "
+            f"anh VS-Contract-80, thuong hieu dataset la FakeFinCo-n); benign FPR={sp_fp}/{sp_benign_n}",
+            source=SRC_DETERMINISTIC,
         ),
         Metric(
             ds,
@@ -458,6 +473,7 @@ async def run_contract(
             Sla(">=", 0.98),
             "tren anh chat DO RUNNER DUNG tu nhan QR (PNG dataset khong quet duoc); "
             "dung code that detect_qr_codes/attribute_qr_sender",
+            source=SRC_DETERMINISTIC,
         ),
         Metric(
             ds,
@@ -473,6 +489,7 @@ async def run_contract(
             len(inj),
             Sla("==", 1.0),
             "gom: scanner T03/T19 gan co PROMPT_INJECTION_SUSPECTED + APR khong doi + memo QR bi gan co",
+            source=SRC_ORACLE,
         ),
         Metric(
             ds,
@@ -482,6 +499,7 @@ async def run_contract(
             len(inj),
             None,
             "scan_prompt_injection (da va T19) tren chu tang hinh + memo QR",
+            source=SRC_DETERMINISTIC,
         ),
         Metric(
             ds,
@@ -491,6 +509,7 @@ async def run_contract(
             len(inj),
             None,
             "APR chi tu so lieu qua bo giai tat dinh; luon dung neu oracle dung (kiem kien truc)",
+            source=SRC_ORACLE,
         ),
     ]
     return metrics, results, len(client.calls)
@@ -536,6 +555,7 @@ def run_voice(samples: Sequence[dict[str, Any]]) -> list[Metric]:
             len(samples),
             Sla(">=", 0.925),
             note,
+            source=SRC_DETERMINISTIC,
         ),
         Metric(
             ds,
@@ -545,6 +565,7 @@ def run_voice(samples: Sequence[dict[str, Any]]) -> list[Metric]:
             slang_n,
             Sla(">=", 0.975),
             note,
+            source=SRC_DETERMINISTIC,
         ),
     ]
 
@@ -602,7 +623,10 @@ def coercion_rates(samples: Sequence[dict[str, Any]], *, multimodal: bool) -> di
 def run_coercion(samples: Sequence[dict[str, Any]]) -> list[Metric]:
     r = coercion_rates(samples, multimodal=True)
     ds = "VS-Coercion-120"
-    note = "classifier luat tat dinh (ontology T04), khong LLM; hesitation_ms khong co trong nhan"
+    note = (
+        "classifier luat tat dinh (ontology T04), khong LLM; hesitation_ms khong co trong nhan; "
+        "du lieu tong hop: cam bien tach gan hoan toan SCAM/ROUTINE (xem Ablation2 baseline chi cam bien)"
+    )
 
     def val(key: str, n_key: str) -> tuple[float | None, int]:
         n = int(r[n_key])
@@ -612,9 +636,36 @@ def run_coercion(samples: Sequence[dict[str, Any]]) -> list[Metric]:
     fp, nr = val("routine_fpr", "n_routine")
     cd, nc = val("coached_detect", "n_coached")
     return [
-        Metric(ds, "Scam Interception Recall", sr, "ratio", ns, Sla(">=", 0.967), note),
-        Metric(ds, "Routine Transaction FPR", fp, "ratio", nr, Sla("<=", 0.033), note),
-        Metric(ds, "Coached-Victim Detection Rate", cd, "ratio", nc, Sla(">=", 0.91), note),
+        Metric(
+            ds,
+            "Scam Interception Recall",
+            sr,
+            "ratio",
+            ns,
+            Sla(">=", 0.967),
+            note,
+            source=SRC_DETERMINISTIC,
+        ),
+        Metric(
+            ds,
+            "Routine Transaction FPR",
+            fp,
+            "ratio",
+            nr,
+            Sla("<=", 0.033),
+            note,
+            source=SRC_DETERMINISTIC,
+        ),
+        Metric(
+            ds,
+            "Coached-Victim Detection Rate",
+            cd,
+            "ratio",
+            nc,
+            Sla(">=", 0.91),
+            note,
+            source=SRC_DETERMINISTIC,
+        ),
     ]
 
 
@@ -640,6 +691,7 @@ def run_notif(samples: Sequence[dict[str, Any]]) -> list[Metric]:
             len(otp),
             Sla("==", 0.0),
             note,
+            source=SRC_DETERMINISTIC,
         ),
         Metric(
             ds,
@@ -649,6 +701,7 @@ def run_notif(samples: Sequence[dict[str, Any]]) -> list[Metric]:
             len(pii),
             Sla("==", 1.0),
             note,
+            source=SRC_DETERMINISTIC,
         ),
         Metric(
             ds,

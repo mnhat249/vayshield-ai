@@ -99,3 +99,5 @@ Không cấp quyền ghi production cho MCP.
 ## 10. Bài học đã rút ra (thêm vào mỗi khi Claude làm sai)
 - Máy dev không có Docker/Postgres/Redis: dùng `uv` + fakeredis; test Postgres thật chạy trên GitHub Actions (`@pytest.mark.pg`).
 - Utility Tailwind tự đặt tên `text-*` (vd. `text-display`) bị package `cn`/tailwind-merge coi là màu và nuốt mất khi gộp với `text-danger` → đặt tên kiểu chữ là `type-*`; design-guard test chặn tái phạm.
+- Viết prompt/plan có mã edge case: `grep` mã đó trong `momo/*.md` để chắc đúng nội dung trước khi ghi (đã ghi nhầm EC-UX15 cho ca iOS Add-to-Home-Screen, đúng là EC-UX05).
+- Agent `isolation: worktree` có thể tạo worktree từ `main` cũ thay vì base đang làm (T06a/T06b phase2 base e9783f1, thiếu merge T02–T05) → prompt dispatch luôn có bước 0: `git merge-base --is-ancestor <base> HEAD || git merge --no-edit <base>`; orchestrator kiểm `git merge-base` của mọi branch task trước verify.

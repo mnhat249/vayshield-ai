@@ -1,0 +1,14 @@
+# pages.spec.ts › /shield ↔ /guardian: ghép đôi + giải cứu 2 chiều › bật Khiên 24h → tạo mã → người thân nhập mã → báo khẩn → thẻ giải cứu về máy người vay
+# status=passed project=desktop-1440x900
+[+2036ms] báo khẩn → màn SOS người thân: 910ms
+[+2262ms] gửi thẻ giải cứu → hiện trên máy người vay: 150ms
+[+2372ms] guardian: 
+API 200 GET /api/v1/journey/bootstrap (7ms)
+API 200 POST /api/v1/shield/arm (10ms)
+API 200 GET /api/v1/ws-ticket (27ms)
+API 201 POST /api/v1/family/pair-init (6ms)
+API 200 POST /api/v1/tts/synthesize-vi (7ms)
+API 200 POST /api/v1/shield/evaluate-response (31ms)
+API 200 POST /api/v1/tts/synthesize-vi (7ms)
+API 202 POST /api/v1/shield/escalate (36ms)
+API 200 POST /api/v1/tts/synthesize-vi (16ms)

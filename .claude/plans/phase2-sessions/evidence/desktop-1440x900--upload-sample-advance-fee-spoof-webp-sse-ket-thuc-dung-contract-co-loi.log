@@ -1,0 +1,7 @@
+# borrower-home.spec.ts › / — upload 4 ảnh mẫu qua SSE thật › upload sample-advance-fee-spoof.webp: SSE kết thúc đúng contract, có lối thoát (EC-UX23), < 3.5s
+# status=passed project=desktop-1440x900
+[+284ms] contract-stream sample-advance-fee-spoof.webp: audit.sanitized → audit.vietqr_decoded → audit.error trong 100ms (vision_mode=deterministic_local)
+API 200 GET /api/v1/journey/bootstrap (14ms)
+API 200 GET /api/v1/journey/bootstrap (16ms)
+API 200 GET /api/v1/journey/bootstrap (2ms)
+API 200 POST /api/v1/audits/contract-stream (23ms)

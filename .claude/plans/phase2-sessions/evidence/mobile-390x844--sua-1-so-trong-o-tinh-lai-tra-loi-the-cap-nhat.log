@@ -1,0 +1,11 @@
+# borrower-home.spec.ts › / — mẫu 1 chạm (try-sample) → kết quả → sửa số › sửa 1 số trong ô → tính lại trả lời + thẻ cập nhật
+# status=passed project=mobile-390x844
+[+433ms] try-sample loan_shark_35pct: SSE xong 224ms, thẻ kết quả 238ms
+[+822ms] tính lại qua /api/v1/journey/quick-calculate: 275ms (spec recalculate < 15ms phía server)
+[+766ms] HTTP 404 POST 127.0.0.1:8001/api/v1/audits/01a23c07-4c18-730f-9b32-ca9ddbdb8916/recalculate
+[+767ms] CONSOLE-ERROR Failed to load resource: the server responded with a status of 404 (Not Found) @ 127.0.0.1:8001/api/v1/audits/01a23c07-4c18-730f-9b32-ca9ddbdb8916/recalculate
+API 200 GET /api/v1/journey/bootstrap (17ms)
+API 200 GET /api/v1/journey/bootstrap (16ms)
+API 200 POST /api/v1/journey/try-sample/loan_shark_35pct (5ms)
+API 404 POST /api/v1/audits/01a23c07-4c18-730f-9b32-ca9ddbdb8916/recalculate (6ms)
+API 200 POST /api/v1/journey/quick-calculate (5ms)

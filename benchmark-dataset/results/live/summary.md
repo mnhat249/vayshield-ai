@@ -1,3 +1,11 @@
+> **ANH CHUP LICH SU - DOC TRUOC (them boi T03, 2026-12-03; KHONG sua so lieu ben duoi):**
+> file nay sinh tu lan chay LIVE (Gemini that) o commit `5e3628f` (2026-12-01) bang code runner CU,
+> truoc cac sua doi D3 (Spoof Recall) va T03 (n_ok/n_failed, cot Nguon, Ablation 3 cham theo nhan,
+> doi chung chi cam bien). `metrics.csv` cung thu muc dung schema 9 cot cu (khong co n_ok/n_failed/source).
+> Dong `Ablation1-LIVE` n=19 la n_ok tren 20 lan goi Gemini THAT (1 lan loi, n_failed=1) va chi tren 20 ca
+> dau tien, KHAC mau so voi dong VayShield (n=63). Cac dong khac da cu: xem `../summary.md` (chay offline
+> voi code hien tai). Khong tai lap offline duoc; chay lai can `BENCH_LIVE=1` + khoa + nguoi duyet chi phi.
+
 # VayShield-Bench-340 - ket qua chay runner (T17)
 
 - Che do: `live-gemini` (day du)

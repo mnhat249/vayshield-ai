@@ -346,9 +346,9 @@ def test_preflight_chap_nhan_gia_tri_hop_le_va_bat_loi_dinh_dang() -> None:
     good = {
         "KMS_MASTER_KEK": base64.b64encode(bytes(range(32))).decode(),
         "ED25519_POLICY_PRIVATE_KEY": base64.b64encode(bytes(range(1, 33))).decode(),
-        "PEPPER_B2B_PHONE": "p" * 40,
-        "PEPPER_MULE_ACCOUNT": "q" * 40,
-        "JWT_OPS_SECRET": "j" * 40,
+        "PEPPER_B2B_PHONE": "pEpPeR1b2bPhone9xQ7wLm3Zk8Rt5Vn2Hc4Yd",
+        "PEPPER_MULE_ACCOUNT": "qUaCcOuNt7mUlE4Xw9Lp2Zs6Kd8Fh3Jr5Tb1",
+        "JWT_OPS_SECRET": "jWtOpS5sEcReT8xK2mQ7vL4zN9cB3hD6fG1y",
         "DB_ADMIN_PASSWORD": "Adm1nRealPw",
         "DB_PASSWORD": "AppRealPw1",
         "REDIS_PASSWORD": "RedisRealPw1",
@@ -427,3 +427,108 @@ def _load_script(name: str) -> Any:
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
+
+
+def test_ec_ops_preflight_and_backend_dev_only_guard_equivalent() -> None:
+    """EC-OPS (T04/M1): preflight và backend/app/core/config.py cùng marker + cùng kết luận."""
+    import base64
+    import importlib.util
+    import secrets
+    import sys
+
+    from pydantic import SecretStr
+
+    from app.core import config as cfg
+
+    spec = importlib.util.spec_from_file_location(
+        "preflight_mod", INFRA / "scripts" / "preflight.py"
+    )
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["preflight_mod"] = mod
+    spec.loader.exec_module(mod)
+    assert mod._RULES.__file__ == cfg.looks_dev_only.__code__.co_filename  # cùng 1 file luật
+    samples = [
+        "xxd e v-onlyxx-0123456789abcdef",
+        "ｄｅｖ－ｏｎｌｙ-0123456789abcdef",
+        b"dev-only-pepper".hex(),
+        base64.b64encode(base64.b64encode(b"prefix-dev-only-secret-xyz")).decode(),
+        "a" * 32,
+        "00" * 32,
+        base64.b64encode(b"\x00" * 32).decode(),
+        "CHANGE_ME_please_0123456789",
+        "replacement-code-for-judges-2026",
+        "LocalDeviceToken-abc",
+        base64.b64encode(bytes([7]) * 32).decode(),
+        base64.b64encode(bytes([0xFF]) * 32).decode(),
+    ] + [secrets.token_urlsafe(32) for _ in range(50)]
+    for s in samples:
+        assert mod.looks_dev_only(s) == cfg._looks_dev_only(SecretStr(s)), "lệch luật"
+
+
+def _backend_guarded_names() -> list[str]:
+    """Tên biến mà Settings._production_guard thực sự kiểm (đọc qua đối tượng Settings)."""
+    from pydantic import SecretStr
+
+    from app.core.config import AppEnv, Settings
+
+    names: list[str] = []
+    for name in Settings.model_fields:
+        probe: dict[str, object] = {
+            "app_env": AppEnv.STAGING,
+            name: SecretStr("dev-only-probe-x"),
+        }
+        try:
+            Settings(**probe)  # type: ignore[arg-type]
+        except Exception as exc:
+            if name.upper() in str(exc):
+                names.append(name.upper())
+    return names
+
+
+def test_ec_ops_preflight_checks_same_names_as_backend_guard() -> None:
+    """T04: preflight kiểm đúng danh sách biến dev-only mà backend guard kiểm."""
+    pre = _load_script("preflight")
+    assert sorted(pre.GUARDED_ENV_NAMES) == sorted(_backend_guarded_names())
+    for name in pre.GUARDED_ENV_NAMES:
+        errors = pre.check({name: "dev-only-" + "Xk29" * 8})
+        assert any(e.startswith(f"{name}:") for e in errors), name
+
+
+def test_ec_ops_preflight_subprocess_from_repo_root(tmp_path: Path) -> None:
+    """T04: `python infra/scripts/preflight.py` từ gốc repo: env hợp lệ exit 0, dev-only exit 1."""
+    import base64
+    import subprocess
+    import sys
+
+    good = {
+        "KMS_MASTER_KEK": base64.b64encode(bytes(range(32))).decode(),
+        "ED25519_POLICY_PRIVATE_KEY": base64.b64encode(bytes(range(1, 33))).decode(),
+        "PEPPER_B2B_PHONE": "pEpPeR1b2bPhone9xQ7wLm3Zk8Rt5Vn2Hc4Yd",
+        "PEPPER_MULE_ACCOUNT": "qUaCcOuNt7mUlE4Xw9Lp2Zs6Kd8Fh3Jr5Tb1",
+        "JWT_OPS_SECRET": "jWtOpS5sEcReT8xK2mQ7vL4zN9cB3hD6fG1y",
+        "DB_ADMIN_PASSWORD": "Adm1nRealPw",
+        "DB_PASSWORD": "AppRealPw1",
+        "REDIS_PASSWORD": "RedisRealPw1",
+        "CORS_ORIGINS": "https://demo.real.vn",
+        "PUBLIC_DOMAIN": "demo.real.vn",
+    }
+
+    def run(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+        f = tmp_path / "x.env"
+        f.write_text("\n".join(f"{k}={v}" for k, v in env.items()), encoding="utf-8")
+        return subprocess.run(  # noqa: S603
+            [sys.executable, "-I", "infra/scripts/preflight.py", str(f)],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    ok = run(good)
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    secret = "dev-only-Zq81LmPx93Tn"
+    bad = run({**good, "SANDBOX_VIP_CODE": secret})
+    assert bad.returncode != 0
+    assert "SANDBOX_VIP_CODE" in bad.stdout
+    assert "Zq81LmPx93Tn" not in bad.stdout + bad.stderr
