@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dagger.hilt.android.AndroidEntryPoint
 import vn.vayshield.app.ui.OnboardingWizardScreen
+import vn.vayshield.data.vault.crypto.DeviceKeystoreManager
+import vn.vayshield.data.vault.network.VayShieldApiClient
 import vn.vayshield.feature.apkguard.RestrictedSettingsWizardSheet
 import vn.vayshield.feature.contractaudit.ContractAuditScreen
 import vn.vayshield.feature.shield.DisbursementShieldForegroundService
@@ -105,6 +107,10 @@ private fun VayShieldMainShell(
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
+    // Khách mạng SSE + /recalculate ký ECDSA thiết bị; mất mạng thì màn hình tự tính offline.
+    val apiClient = remember {
+        VayShieldApiClient(BuildConfig.API_BASE_URL, DeviceKeystoreManager(context.applicationContext))
+    }
     var shieldArmed by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -143,6 +149,7 @@ private fun VayShieldMainShell(
     ) { padding ->
         when (selectedTab) {
             0 -> ContractAuditScreen(
+                apiClient = apiClient,
                 onArmShieldRequested = {
                     DisbursementShieldForegroundService.startShield(
                         context = context,

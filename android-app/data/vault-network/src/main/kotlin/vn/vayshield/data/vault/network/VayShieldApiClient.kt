@@ -91,6 +91,17 @@ class VayShieldApiClient(
         }
 
     /**
+     * Trạm 2: người dùng sửa số → `POST /api/v1/audits/{audit_id}/recalculate` (< 15ms, 0 LLM).
+     * Trả `null` khi lỗi để màn hình hạ cấp về bộ tính offline `CashFlowRecalculator`.
+     */
+    suspend fun recalculateAudit(auditId: String, requestJson: String): AuditStreamParser.Verdict? {
+        if (!UUID_RE.matches(auditId)) return null
+        return postSignedJson("/api/v1/audits/$auditId/recalculate", requestJson)
+            .getOrNull()
+            ?.let(AuditStreamParser::parseRecalculateResponse)
+    }
+
+    /**
      * Gửi 1–4 ảnh WebP/JPEG qua `POST /api/v1/audits/contract-stream` và nhận 5 pha SSE.
      */
     fun streamContractAudit(
@@ -159,6 +170,7 @@ class VayShieldApiClient(
     }
 
     companion object {
+        private val UUID_RE = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         fun defaultClient(): OkHttpClient = OkHttpClient.Builder()
