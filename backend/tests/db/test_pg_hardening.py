@@ -346,3 +346,80 @@ async def test_ec_db21_erase_device_with_family_links_rls_pg(
                 text("DELETE FROM anonymous_devices WHERE id IN (:a, :b, :t)"),
                 {"a": dev_a, "b": dev_b, "t": receipt.tombstone_id},
             )
+
+
+async def test_ec_db21_cascade_sessions_tombstone_edge_and_quorum_column_pg(
+    pg: AsyncEngine, pg_admin: AsyncEngine
+) -> None:
+    """EC-DB21 (T04/M4): phiên cá nhân CASCADE; cạnh sang tombstone (không còn id thiết bị thật,
+    không ánh xạ ngược); cột distinct_device_quorum của node KHÔNG bị giảm."""
+    from app.security.erasure import erase_device_and_commit
+
+    dev_a, dev_b, mule, sess = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    async with pg_admin.begin() as c:
+        for d in (dev_a, dev_b):
+            await c.execute(
+                text("INSERT INTO anonymous_devices (id, platform_type) VALUES (:d, 'WEB_PWA')"),
+                {"d": d},
+            )
+        await c.execute(
+            text(
+                "INSERT INTO protection_sessions (id, device_id, current_hsm_state, trigger_origin)"
+                " VALUES (:s, :d, 'S0_IDLE', 'SANDBOX_SIM')"
+            ),
+            {"s": sess, "d": dev_a},
+        )
+        await c.execute(
+            text(
+                "INSERT INTO mule_account_nodes (id, bank_bin, account_hmac_sha256,"
+                " masked_account_display, account_cipher_envelope, distinct_device_quorum)"
+                " VALUES (:m, '970436', :h, '****4242', '\\x00', 2)"
+            ),
+            {"m": mule, "h": uuid.uuid4().hex * 2},
+        )
+        for d in (dev_a, dev_b):
+            await c.execute(
+                text(
+                    "INSERT INTO mule_incident_edges (mule_node_id, reporter_device_id,"
+                    " evidence_channel) VALUES (:m, :d, 'VIETQR_CRYPTO_DECODED')"
+                ),
+                {"m": mule, "d": d},
+            )
+    receipt = await erase_device_and_commit(pg, None, dev_a)
+    try:
+        assert receipt.erased and receipt.tombstone_id is not None
+        assert receipt.tombstone_id != dev_a
+        async with pg_admin.connect() as c:
+            sessions = (
+                await c.execute(
+                    text("SELECT count(*) FROM protection_sessions WHERE id = :s"), {"s": sess}
+                )
+            ).scalar_one()
+            reporters = set(
+                (
+                    await c.execute(
+                        text(
+                            "SELECT reporter_device_id FROM mule_incident_edges"
+                            " WHERE mule_node_id = :m"
+                        ),
+                        {"m": mule},
+                    )
+                ).scalars()
+            )
+            quorum_col = (
+                await c.execute(
+                    text("SELECT distinct_device_quorum FROM mule_account_nodes WHERE id = :m"),
+                    {"m": mule},
+                )
+            ).scalar_one()
+        assert sessions == 0
+        assert reporters == {receipt.tombstone_id, dev_b}
+        assert dev_a not in reporters
+        assert quorum_col == 2
+    finally:
+        async with pg_admin.begin() as c:
+            await c.execute(text("DELETE FROM mule_account_nodes WHERE id = :m"), {"m": mule})
+            await c.execute(
+                text("DELETE FROM anonymous_devices WHERE id IN (:a, :b, :t)"),
+                {"a": dev_a, "b": dev_b, "t": receipt.tombstone_id},
+            )
