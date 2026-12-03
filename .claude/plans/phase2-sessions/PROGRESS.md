@@ -3,11 +3,11 @@
 Plan: [`../phase2-sessions.md`](../phase2-sessions.md) · Cập nhật %: `node .claude/scripts/progress.js phase2-sessions --write`
 
 <!-- progress:start -->
-**Tổng tiến độ: 10.3%** `[██░░░░░░░░░░░░░░░░░░]` — merged 1/11 task · cập nhật 2026-12-03
+**Tổng tiến độ: 12.9%** `[███░░░░░░░░░░░░░░░░░]` — merged 1/11 task · cập nhật 2026-12-03
 
 | Wave | Tiến độ | | Mốc | Tiến độ |
 |---|---|---|---|---|
-| W1 | 57% | | S1 | 47% |
+| W1 | 72% | | S1 | 59% |
 | W2 | 0% | | S2 | 0% |
 | W3 | 0% | | S3 | 0% |
 | W4 | 0% | | S4 | 0% |
@@ -23,7 +23,7 @@ Cột **Mốc** = session (S1..S6). Dòng T20/T30/T40/T50/T60 là khung session,
 | ID | WP | Task | Wave | Mốc | Phụ thuộc | Trọng số | Trạng thái | Branch | Verify | Review | Cập nhật | Ghi chú |
 |----|----|------|------|-----|-----------|---------:|-----------|--------|--------|--------|----------|---------|
 | T01 | WP2-07 | Android CI xanh (lint QueryAllPackages) | 1 | S1 | – | 4 | merged | main e9783f1 | Android CI main xanh (e9783f1) | người làm trực tiếp trên main | 2026-12-03 | tools:ignore + lý do; Play cần Permissions Declaration |
-| T02 | WP2-04 | Web Push thật cho /guardian | 1 | S1 | – | 4 | running | task/phase2-sessions/T02 | pass @e55352f (tsc ✓, vitest 129✓, lint ✓, build ✓; tự chạy lại tsc+vitest) | approve vòng 3 (0/0; 14 mutation, 12 bị bắt) — 5 minor đang sửa trước merge: Thoát không unsubscribe (máy dùng chung), UI "đã bật" khi quyền bị reset, xoá cờ khi timeout, test phụ thuộc thứ tự, chưa khoá user-activation ở component | 2026-12-03 | sw.js chưa được register |
+| T02 | WP2-04 | Web Push thật cho /guardian | 1 | S1 | – | 4 | reviewed | task/phase2-sessions/T02 | pass @715cf7d (tsc ✓, lint ✓, vitest 142✓, build ✓; mutation "Thoát không unsubscribe" → đỏ; screenshot /guardian 1440+390: SW scope /, không tràn, 0 lỗi console) | approve vòng 3 (0/0); 5 minor + 2 nit đã sửa @715cf7d | 2026-12-03 | sw.js chưa được register |
 | T03 | WP1-11 | Benchmark trung thực (nợ review T17) | 1 | S1 | – | 4 | reviewed | task/phase2-sessions/T03 | approve vòng 2 (10 mutation đều đỏ; tái lập từng byte); nit "20 STK" đã sửa @e7beb4f | changes(0/2): test R1/R2 không bắt mutation (bỏ cảnh báo oracle; đọc nhãn) → đang sửa | 2026-12-03 | Không gọi Gemini thật |
 | T04 | WP1-12 | Nợ review T20/T21 + CI lint infra | 1 | S1 | – | 3 | implemented | task/phase2-sessions/T04 | pass @2b4e169 (backend 3337✓/87 skip pg-redis; infra 34✓; thử: "replacement-…"/"LocalDeviceToken" không bị chặn, Cyrillic/base64/CHANGE_ME bị chặn) | re-review v2 đang chạy (4 minor v1 đã sửa: devonly_rules.py dùng chung, preflight đủ 13 biến) | 2026-12-03 | |
 | T05 | WP2-10 | Smoke full-stack tìm lỗi runtime → BUGS.md | 1 | S1 | – | 3 | running | task/phase2-sessions/T05 | – | – | 2026-12-03 | Chỉ tìm, không sửa |
@@ -58,3 +58,4 @@ Cột **Mốc** = session (S1..S6). Dòng T20/T30/T40/T50/T60 là khung session,
 | 2026-12-03 | Re-review T02 v2: changes(0/1) — timeout nuốt thời gian đọc hộp thoại quyền. Gửi sửa. Lỗi backend ValueError (X1, đã tái hiện) + các mục ngoài owns ghi vào BUGS-backlog.md cho T06 |
 | 2026-12-03 | Hết hạn mức API giữa chừng → resume T02/T05. T02 v3 @e55352f và T04 v3 @2b4e169 tự verify pass; gửi re-review song song |
 | 2026-12-03 | T02 re-review v3: approve (0/0, 5 minor). Gửi sửa minor trước merge (m5 ưu tiên: Thoát phải unsubscribe push) |
+| 2026-12-03 | T02 vòng 4 @715cf7d: minor đã sửa (Thoát unsubscribe, hasValidSubscription 3 trạng thái, đã bật chỉ khi granted, chặn %); orchestrator tự verify + mutation + screenshot → sẵn sàng integrate (chờ người duyệt) |
