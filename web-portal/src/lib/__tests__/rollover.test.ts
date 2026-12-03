@@ -4,7 +4,9 @@
  *
  * Fixture ghi cứng từ lần chạy backend thật:
  *   cd backend && uv run python -c "from app.finance.livelihood import rollover_spiral; ..."
- *   rollover_spiral(principal, fee, period_days) với fee = tổng phải trả - tiền thực nhận.
+ *   rollover_spiral(principal, fee, period_days) với principal = gốc ghi hợp đồng (thiếu thì tiền thực nhận),
+ *   fee = tổng phải trả - principal. Khoản khấu trừ đầu kỳ KHÔNG cộng lặp vào phí mỗi lần gia hạn
+ *   (review T06a: ghi 10tr, nhận 8,5tr, trả 11tr/30 ngày từng hiện 12,5tr ở mốc 30 ngày).
  */
 import { describe, expect, it } from "vitest";
 import { projectRolloverSpiral } from "../rollover";
@@ -51,31 +53,31 @@ const FIXTURES: Fixture[] = [
     ],
   },
   {
-    name: "3tr bị trừ 150k đầu kỳ, trả 3tr / 14 ngày",
+    name: "Ghi 10tr, nhận 8,5tr, trả 11tr / 30 ngày (khấu trừ đầu kỳ không cộng lặp)",
     input: {
-      principalVnd: 3_000_000,
-      netDisbursedVnd: 2_850_000,
-      totalRepaymentVnd: 3_000_000,
-      tenureDays: 14,
+      principalVnd: 10_000_000,
+      netDisbursedVnd: 8_500_000,
+      totalRepaymentVnd: 11_000_000,
+      tenureDays: 30,
     },
     expected: [
-      [30, 3, 450_000, 3_000_000, 3_450_000],
-      [60, 5, 750_000, 3_000_000, 3_750_000],
-      [90, 7, 1_050_000, 3_000_000, 4_050_000],
+      [30, 1, 1_000_000, 10_000_000, 11_000_000],
+      [60, 2, 2_000_000, 10_000_000, 12_000_000],
+      [90, 3, 3_000_000, 10_000_000, 13_000_000],
     ],
   },
   {
-    name: "10tr nhận 7,7tr, trả 10tr / 23 ngày (làm tròn lên số lần gia hạn)",
+    name: "Ghi 10tr, nhận 7,7tr, trả 11tr / 23 ngày (làm tròn lên số lần gia hạn)",
     input: {
       principalVnd: 10_000_000,
       netDisbursedVnd: 7_700_000,
-      totalRepaymentVnd: 10_000_000,
+      totalRepaymentVnd: 11_000_000,
       tenureDays: 23,
     },
     expected: [
-      [30, 2, 4_600_000, 10_000_000, 14_600_000],
-      [60, 3, 6_900_000, 10_000_000, 16_900_000],
-      [90, 4, 9_200_000, 10_000_000, 19_200_000],
+      [30, 2, 2_000_000, 10_000_000, 12_000_000],
+      [60, 3, 3_000_000, 10_000_000, 13_000_000],
+      [90, 4, 4_000_000, 10_000_000, 14_000_000],
     ],
   },
 ];
@@ -119,6 +121,46 @@ describe("projectRolloverSpiral (B2)", () => {
         netDisbursedVnd: 10_000_000,
         totalRepaymentVnd: 10_000_000,
         tenureDays: 30,
+      })
+    ).toBeNull();
+  });
+
+  it("B2 bất biến: mốc = đúng số ngày vay ⇒ tổng gánh nợ = tổng phải trả trên thẻ", () => {
+    const cases = [
+      { principalVnd: 10_000_000, netDisbursedVnd: 8_500_000, totalRepaymentVnd: 11_000_000 },
+      { principalVnd: 21_000_000, netDisbursedVnd: 18_900_000, totalRepaymentVnd: 21_540_000 },
+      { principalVnd: null, netDisbursedVnd: 4_000_000, totalRepaymentVnd: 4_600_000 },
+      { principalVnd: 3_000_000, netDisbursedVnd: 3_000_000, totalRepaymentVnd: 3_900_000 },
+    ];
+    for (const tenureDays of [30, 60, 90]) {
+      for (const c of cases) {
+        const out = projectRolloverSpiral({ ...c, tenureDays });
+        expect(out).not.toBeNull();
+        const atTenure = out!.projections.find((p) => p.horizonDays === tenureDays);
+        expect(atTenure?.extensions).toBe(1);
+        expect(atTenure?.totalBurdenVnd).toBe(c.totalRepaymentVnd);
+      }
+    }
+  });
+
+  it("B2: thiếu gốc ghi hợp đồng thì lấy tiền thực nhận làm gốc", () => {
+    const out = projectRolloverSpiral({
+      principalVnd: null,
+      netDisbursedVnd: 4_000_000,
+      totalRepaymentVnd: 4_600_000,
+      tenureDays: 30,
+    });
+    expect(out?.extensionFeeVnd).toBe(600_000);
+    expect(out?.projections[0]?.outstandingPrincipalVnd).toBe(4_000_000);
+  });
+
+  it("B2: chỉ có khấu trừ đầu kỳ (trả đúng gốc ghi) thì không bịa phí gia hạn", () => {
+    expect(
+      projectRolloverSpiral({
+        principalVnd: 3_000_000,
+        netDisbursedVnd: 2_850_000,
+        totalRepaymentVnd: 3_000_000,
+        tenureDays: 14,
       })
     ).toBeNull();
   });

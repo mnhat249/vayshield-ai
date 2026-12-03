@@ -42,10 +42,19 @@ export function DebtSpiralChart({
   const spiral = projectRolloverSpiral({ principalVnd, netDisbursedVnd, totalRepaymentVnd, tenureDays });
 
   if (!spiral) {
+    const hasAllNumbers =
+      (principalVnd ?? netDisbursedVnd ?? 0) > 0 && (totalRepaymentVnd ?? 0) > 0 && (tenureDays ?? 0) > 0;
+    if (hasAllNumbers) {
+      return (
+        <p className="text-sm text-muted-foreground">
+          Tổng phải trả không vượt số tiền vay ghi trên hợp đồng, nên chưa có phí gia hạn để ước tính.
+        </p>
+      );
+    }
     return (
       <p className="text-sm text-muted-foreground">
         Cần đủ 3 số để vẽ biểu đồ: số tiền vay, số tiền thực nhận và tổng phải trả cùng số ngày vay.
-        Bạn nhập ở ô &ldquo;Sửa nhanh 3 ô&rdquo; phía trên.
+        Bạn nhập ở ô &ldquo;Sửa nhanh 3 ô&rdquo; phía dưới.
       </p>
     );
   }

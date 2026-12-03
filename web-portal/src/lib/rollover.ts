@@ -6,9 +6,10 @@
  *   outstanding_principal = principal (gốc giữ nguyên)
  *   total_burden = principal + cumulative_fees
  *
- * Từ số liệu web có sẵn: phí mỗi lần gia hạn = tổng phải trả - tiền thực nhận (toàn bộ chi phí
- * của một kỳ vay), kỳ = số ngày vay, gốc = số tiền ghi trên hợp đồng (không nhỏ hơn thực nhận).
- * Tiền là số nguyên đồng.
+ * Từ số liệu web có sẵn: gốc = số tiền ghi trên hợp đồng (thiếu thì lấy tiền thực nhận),
+ * phí mỗi lần gia hạn = tổng phải trả - gốc, kỳ = số ngày vay. Khoản khấu trừ đầu kỳ (gốc - thực nhận)
+ * đã nằm trong gốc phải trả nên KHÔNG cộng lặp vào phí mỗi kỳ. Bất biến: mốc = số ngày vay ⇒
+ * tổng gánh nợ = tổng phải trả. Tiền là số nguyên đồng.
  */
 export const ROLLOVER_HORIZONS_DAYS = [30, 60, 90] as const;
 
@@ -43,11 +44,12 @@ export function projectRolloverSpiral(input: RolloverInput): RolloverSpiral | nu
   if (!isPositiveInt(totalRepaymentVnd) || !isPositiveInt(tenureDays)) return null;
   const net = isPositiveInt(netDisbursedVnd) ? netDisbursedVnd : null;
   const nominal = isPositiveInt(principalVnd) ? principalVnd : null;
-  const principal = Math.round(Math.max(nominal ?? 0, net ?? 0));
+  const base = nominal ?? net;
+  if (base === null) return null;
+  const principal = Math.round(base);
   if (principal <= 0) return null;
 
-  const received = net ?? principal;
-  const fee = Math.round(totalRepaymentVnd) - Math.round(received);
+  const fee = Math.round(totalRepaymentVnd) - principal;
   if (fee <= 0) return null;
 
   const period = Math.round(tenureDays);

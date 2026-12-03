@@ -150,6 +150,52 @@ describe("B2: biểu đồ xoáy nợ 30-60-90", () => {
     setup(result());
     await userEvent.click(screen.getByRole("button", { name: /Xem biểu đồ xoáy nợ/ }));
     expect(await screen.findByText(/Cần đủ 3 số để vẽ biểu đồ/)).toBeInTheDocument();
+    // Dải "Sửa nhanh 3 ô" nằm DƯỚI accordion: chỉ dẫn phải đúng vị trí.
+    expect(screen.getByText(/Sửa nhanh 3 ô.*phía dưới/)).toBeInTheDocument();
+    expect(screen.queryByText(/phía trên/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("debt-spiral-list")).not.toBeInTheDocument();
+  });
+
+  it("B2: khấu trừ đầu kỳ không cộng lặp — mốc 30 ngày khớp tổng phải trả trên thẻ", async () => {
+    setup(
+      result({
+        terms: { total_repayment_vnd: 11_000_000, tenure_days: 30 },
+        fields: {
+          claimed_lender: null,
+          nominal_principal_vnd: 10_000_000,
+          net_disbursed_vnd: 8_500_000,
+          upfront_fee_demanded: false,
+          upfront_fee_amount_vnd: null,
+          upfront_reason: null,
+          confidence: 1,
+        },
+      })
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Xem biểu đồ xoáy nợ/ }));
+    const items = within(await screen.findByTestId("debt-spiral-list")).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent("11.000.000");
+    expect(items[0]).not.toHaveTextContent("12.500.000");
+    expect(items[2]).toHaveTextContent("13.000.000");
+  });
+
+  it("B2: chỉ có khấu trừ đầu kỳ (trả đúng gốc ghi) -> nói rõ không có phí gia hạn, không bịa", async () => {
+    setup(
+      result({
+        terms: { total_repayment_vnd: 3_000_000, tenure_days: 14 },
+        fields: {
+          claimed_lender: null,
+          nominal_principal_vnd: 3_000_000,
+          net_disbursed_vnd: 2_850_000,
+          upfront_fee_demanded: false,
+          upfront_fee_amount_vnd: null,
+          upfront_reason: null,
+          confidence: 1,
+        },
+      })
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Xem biểu đồ xoáy nợ/ }));
+    expect(await screen.findByText(/chưa có phí gia hạn để ước tính/)).toBeInTheDocument();
+    expect(screen.queryByText(/Cần đủ 3 số/)).not.toBeInTheDocument();
     expect(screen.queryByTestId("debt-spiral-list")).not.toBeInTheDocument();
   });
 });
