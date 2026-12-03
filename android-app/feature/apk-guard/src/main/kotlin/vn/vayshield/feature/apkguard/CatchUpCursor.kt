@@ -5,6 +5,10 @@ import kotlin.math.abs
 /*
  * Phần thuần của lượt quét bù `PackageManager.getChangedPackages(sequenceNumber)` (API 26+).
  * `sequenceNumber` reset về 0 sau mỗi lần khởi động máy, nên con trỏ lưu kèm dấu vết lần boot.
+ *
+ * Giới hạn đã biết: gói được cài trong lúc tiến trình VayShield đã chết (receiver động không sống)
+ * rồi máy khởi động lại TRƯỚC khi `ApkInstallMonitor.start()` chạy lại sẽ bị bỏ sót — hệ thống chỉ
+ * báo các gói đổi kể từ lần boot hiện tại. Lần sau `start()` vẫn quét từ 0 của boot mới.
  */
 
 /** Dấu vết một lần boot: `Settings.Global.BOOT_COUNT` (-1 nếu không đọc được) + giờ boot ước lượng. */

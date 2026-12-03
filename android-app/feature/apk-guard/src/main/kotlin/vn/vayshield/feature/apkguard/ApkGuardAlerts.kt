@@ -16,19 +16,37 @@ internal object ApkGuardAlerts {
 
     private const val CHANNEL_APK_GUARD = "vayshield_apk_guard_alerts"
 
-    /** Kiểm định [packageName]; nếu rủi ro cao thì đăng thông báo mở [ApkWarningActivity]. */
+    /** Prefs riêng của module: `alerted_update_time.<packageName>` → `lastUpdateTime` đã cảnh báo. */
+    private const val PREFS_ALERTED = "vayshield_apk_guard_alerted"
+    private const val KEY_PREFIX_ALERTED = "alerted_update_time."
+
+    /** Receiver (main thread) và quét bù (worker) có thể bắt cùng một gói: kiểm-rồi-ghi phải nguyên tử. */
+    private val alertLock = Any()
+
+    /**
+     * Kiểm định [packageName]; nếu rủi ro cao và chưa từng cảnh báo cho đúng bản cài này thì đăng
+     * thông báo mở [ApkWarningActivity]. Không làm gì khi Trạm 1 đang tắt ([ApkInstallMonitor.stop]).
+     */
     fun onPackageInstalledOrUpdated(context: Context, packageName: String) {
+        if (!ApkInstallMonitor.isEnabled) return
         if (packageName == context.packageName) return
         if (!isPlausiblePackageName(packageName)) return
         val inspection = ApkGuardEvaluator.inspectInstalledPackage(context, packageName) ?: return
-        if (isHighRisk(inspection.verdict)) {
-            postHighRiskAlert(context, inspection)
+        if (!isHighRisk(inspection.verdict)) return
+
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_ALERTED, Context.MODE_PRIVATE)
+        val key = KEY_PREFIX_ALERTED + packageName
+        synchronized(alertLock) {
+            if (!ApkInstallMonitor.isEnabled) return
+            val previous = if (prefs.contains(key)) prefs.getLong(key, 0L) else null
+            if (!shouldPostAlert(inspection.verdict, previous, inspection.lastUpdateTimeMs)) return
+            // Ghi trước (apply cập nhật bộ nhớ ngay) để lượt song song thấy và bỏ qua.
+            prefs.edit().putLong(key, inspection.lastUpdateTimeMs).apply()
         }
+        postHighRiskAlert(context, inspection)
     }
 
-    fun isHighRisk(verdict: ApkGuardEvaluator.ApkVerdict): Boolean =
-        verdict == ApkGuardEvaluator.ApkVerdict.LOOKALIKE_SPOOF ||
-            verdict == ApkGuardEvaluator.ApkVerdict.UNLICENSED_HIGH_RISK
+    fun isHighRisk(verdict: ApkGuardEvaluator.ApkVerdict): Boolean = isHighRiskVerdict(verdict)
 
     private fun postHighRiskAlert(
         context: Context,
@@ -72,6 +90,7 @@ internal object ApkGuardAlerts {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setContentIntent(contentIntent)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .build()
         // Thiếu POST_NOTIFICATIONS (API 33+) thì hệ thống bỏ qua lặng lẽ; xin quyền là việc của :app (T05).

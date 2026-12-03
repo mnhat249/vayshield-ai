@@ -25,7 +25,12 @@ class ApkWarningActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val pkg = intent?.getStringExtra(EXTRA_PACKAGE_NAME)
             ?.takeIf { isPlausiblePackageName(it) && it != packageName }
-        val inspection = pkg?.let { ApkGuardEvaluator.inspectInstalledPackage(this, it) }
+        if (pkg == null) {
+            // Extra thiếu/không hợp lệ: không phải luồng từ thông báo của chính app → đóng lặng lẽ.
+            finish()
+            return
+        }
+        val inspection = ApkGuardEvaluator.inspectInstalledPackage(this, pkg)
 
         if (inspection == null) {
             Toast.makeText(this, "Ứng dụng này không còn trên máy.", Toast.LENGTH_LONG).show()

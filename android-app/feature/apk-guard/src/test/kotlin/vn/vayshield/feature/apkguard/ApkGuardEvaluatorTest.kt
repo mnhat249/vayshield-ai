@@ -63,23 +63,64 @@ class ApkGuardEvaluatorTest {
     }
 
     @Test
-    fun EC_UX21_unverifiedOfficialPackage_isNeverOfficialNorFalseSpoof() {
-        val res = evaluate("vn.test.wallet", "Ví Chưa Trích", listOf(fakeCert))
+    fun EC_UX21_unverifiedOfficialPackageFromPlay_isLowRisk() {
+        val res = evaluate("vn.test.wallet", "Ví Chưa Trích", listOf(fakeCert), installer = "com.android.vending")
         assertNotEquals(ApkVerdict.OFFICIAL_LICENSED, res.verdict)
         assertEquals(ApkVerdict.UNKNOWN_LOW_RISK, res.verdict)
         assertTrue(res.reasonsVi.first().contains("Chưa có chữ ký chính thức"))
     }
 
     @Test
-    fun EC_UX21_unverifiedOfficialPackageSideloadedWithContactTrap_isHighRisk() {
+    fun EC_UX21_unverifiedOfficialPackageSideloaded_isSpoof() {
+        // Ca review: APK đóng gói lại mang đúng tên gói + nhãn ngân hàng, cài từ Zalo, chỉ xin READ_SMS.
         val res = evaluate(
             pkg = "vn.test.wallet",
             label = "Ví Chưa Trích",
             signers = listOf(fakeCert),
-            installer = null,
-            perms = listOf("android.permission.READ_CONTACTS", "android.permission.READ_MEDIA_IMAGES"),
+            installer = "com.zing.zalo",
+            perms = listOf("android.permission.READ_SMS"),
         )
-        assertEquals(ApkVerdict.UNLICENSED_HIGH_RISK, res.verdict)
+        assertEquals(ApkVerdict.LOOKALIKE_SPOOF, res.verdict)
+        assertEquals("Ví Chưa Trích", res.lookalikeOf)
+        assertEquals("1900 1111", res.officialHotline)
+        assertTrue(isHighRiskVerdict(res.verdict))
+    }
+
+    @Test
+    fun EC_UX21_unverifiedOfficialPackageNoInstaller_isSpoof() {
+        val res = evaluate("vn.test.wallet", "Ví Chưa Trích", listOf(fakeCert), installer = null)
+        assertEquals(ApkVerdict.LOOKALIKE_SPOOF, res.verdict)
+    }
+
+    @Test
+    fun EC_UX21_unverifiedOfficialPackageSystemApp_isNotSpoof() {
+        // App ngân hàng/ví do hãng cài sẵn (FLAG_SYSTEM) không có installer nhưng không phải bản giả.
+        val res = ApkGuardEvaluator.evaluateMetadata(
+            packageName = "vn.test.wallet",
+            appLabel = "Ví Chưa Trích",
+            installerPackage = null,
+            signerSha256 = listOf(fakeCert),
+            dangerousPermissions = emptyList(),
+            isSystemApp = true,
+            directory = directory,
+        )
+        assertNotEquals(ApkVerdict.LOOKALIKE_SPOOF, res.verdict)
+        assertNotEquals(ApkVerdict.OFFICIAL_LICENSED, res.verdict)
+        assertEquals(ApkVerdict.UNKNOWN_LOW_RISK, res.verdict)
+    }
+
+    @Test
+    fun EC_UX21_signatureMismatch_isSpoofEvenForSystemApp() {
+        val res = ApkGuardEvaluator.evaluateMetadata(
+            packageName = "vn.test.bank",
+            appLabel = "Ngân hàng Thử",
+            installerPackage = null,
+            signerSha256 = listOf(fakeCert),
+            dangerousPermissions = emptyList(),
+            isSystemApp = true,
+            directory = directory,
+        )
+        assertEquals(ApkVerdict.LOOKALIKE_SPOOF, res.verdict)
     }
 
     @Test

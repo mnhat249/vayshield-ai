@@ -1,6 +1,7 @@
 package vn.vayshield.feature.apkguard
 
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.Signature
@@ -32,6 +33,8 @@ object ApkGuardEvaluator {
         val lookalikeOf: String? = null,
         val officialHotline: String? = null,
         val reasonsVi: List<String>,
+        /** `PackageInfo.lastUpdateTime` — khoá chống báo trùng (0 khi không đọc từ PackageManager). */
+        val lastUpdateTimeMs: Long = 0L,
     )
 
     /** Đồng bộ 1:1 với `backend/seeds/data.py` (ngân hàng thương mại & công ty tài chính NHNN). */
@@ -84,6 +87,7 @@ object ApkGuardEvaluator {
         val signers = runCatching { extractSignerSha256(info) }.getOrDefault(emptyList())
         val requested = info.requestedPermissions?.toList().orEmpty()
         val dangerous = requested.filter { it in PREDATORY_PERMISSIONS }
+        val isSystemApp = ((info.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM) != 0
 
         return evaluateMetadata(
             packageName = packageName,
@@ -91,12 +95,15 @@ object ApkGuardEvaluator {
             installerPackage = installer,
             signerSha256 = signers,
             dangerousPermissions = dangerous,
-        )
+            isSystemApp = isSystemApp,
+        ).copy(lastUpdateTimeMs = info.lastUpdateTime)
     }
 
     /**
      * @param signerSha256 chữ ký SHA-256 của gói (phần tử đầu = signer hiện tại), gồm cả lịch sử
      *   rotation. Thứ tự chỉ dùng cho trường hiển thị `signingCertSha256`; so khớp dùng cả tập.
+     * @param isSystemApp gói mang `ApplicationInfo.FLAG_SYSTEM` (hãng cài sẵn, không có installer) —
+     *   không bị coi là giả mạo chỉ vì "cài ngoài store".
      */
     fun evaluateMetadata(
         packageName: String,
@@ -104,6 +111,7 @@ object ApkGuardEvaluator {
         installerPackage: String?,
         signerSha256: List<String>,
         dangerousPermissions: List<String>,
+        isSystemApp: Boolean = false,
         directory: OfficialDirectory = ApkGuardDirectory.DIRECTORY,
     ): ApkInspectionResult {
         val primarySigner = signerSha256.firstNotNullOfOrNull { normalizeSha256(it) }
@@ -127,6 +135,7 @@ object ApkGuardEvaluator {
         )
 
         val reasons = mutableListOf<String>()
+        val isSideloaded = installerPackage == null || installerPackage !in OFFICIAL_STORES
         val match = matchOfficial(packageName, signerSha256.toSet(), directory)
         when (match) {
             is OfficialMatch.Official -> return result(
@@ -146,17 +155,36 @@ object ApkGuardEvaluator {
                 lookalikeOf = match.entity.shortName,
                 hotline = match.entity.hotline,
             )
-            is OfficialMatch.Unverified -> reasons.add(
-                "Chưa có chữ ký chính thức để đối chiếu; chưa thể xác nhận đây là ứng dụng thật của " +
-                    "${match.entity.shortName}.",
-            )
+            is OfficialMatch.Unverified -> {
+                // Chưa có chữ ký thật để đối chiếu. Bản phát hành chính chủ đi qua cửa hàng ứng dụng
+                // (hoặc là app hệ thống do hãng cài sẵn); mang tên gói ngân hàng mà cài ngoài store
+                // = dấu hiệu đóng gói lại → coi là giả mạo, không chờ tổ hợp quyền.
+                if (isSideloaded && !isSystemApp) {
+                    return result(
+                        verdict = ApkVerdict.LOOKALIKE_SPOOF,
+                        reasons = listOf(
+                            "Ứng dụng mang tên gói của ${match.entity.shortName} nhưng được cài ngoài cửa hàng " +
+                                "ứng dụng chính thức và chưa xác minh được chữ ký số — có thể là bản giả mạo " +
+                                "đã đóng gói lại.",
+                            "Không đăng nhập, không nhập mật khẩu hay mã OTP vào ứng dụng này. Tải lại ứng " +
+                                "dụng ${match.entity.shortName} từ CH Play nếu bạn cần dùng.",
+                        ),
+                        lookalikeOf = match.entity.shortName,
+                        hotline = match.entity.hotline,
+                    )
+                }
+                reasons.add(
+                    "Chưa có chữ ký chính thức để đối chiếu; chưa thể xác nhận đây là ứng dụng thật của " +
+                        "${match.entity.shortName}.",
+                )
+            }
             OfficialMatch.NotListed -> Unit
         }
 
         val normalizedLabel = appLabel.lowercase()
-        // Gói Unverified mang đúng tên gói chính chủ: nhãn trùng thương hiệu của chính nó là bình thường,
-        // không gọi là "nhái" (tránh báo động oan app ngân hàng thật khi danh bạ chưa có chữ ký).
-        // Nó vẫn đi qua heuristic nguồn cài + tổ hợp quyền bên dưới.
+        // Gói Unverified (cài từ store hoặc app hệ thống) mang đúng tên gói chính chủ: nhãn trùng thương
+        // hiệu của chính nó là bình thường, không gọi là "nhái" (tránh báo động oan app ngân hàng thật
+        // khi danh bạ chưa có chữ ký). Nó vẫn đi qua heuristic nguồn cài + tổ hợp quyền bên dưới.
         val spoofTarget = if (match is OfficialMatch.Unverified) {
             null
         } else {
@@ -164,7 +192,6 @@ object ApkGuardEvaluator {
                 entity.brandTokens.any { token -> normalizedLabel.contains(token) }
             }
         }
-        val isSideloaded = installerPackage == null || installerPackage !in OFFICIAL_STORES
         val looksLikeLoan = LOAN_KEYWORDS.any { normalizedLabel.contains(it) || packageName.lowercase().contains(it) }
         val hasContactTrap = "android.permission.READ_CONTACTS" in dangerousPermissions &&
             ("android.permission.READ_MEDIA_IMAGES" in dangerousPermissions ||

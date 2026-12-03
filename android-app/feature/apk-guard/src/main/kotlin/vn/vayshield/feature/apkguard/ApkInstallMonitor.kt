@@ -33,6 +33,13 @@ object ApkInstallMonitor {
     private val lock = Any()
     private var receiver: PackageInstallReceiver? = null
 
+    /** Trạm 1 đang bật. [stop] hạ cờ để chặn cả runnable quét bù đã xếp hàng lẫn broadcast còn bay. */
+    @Volatile
+    private var enabled: Boolean = false
+
+    internal val isEnabled: Boolean
+        get() = enabled
+
     private val worker: ExecutorService by lazy {
         Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "vayshield-apk-guard").apply { isDaemon = true }
@@ -43,6 +50,7 @@ object ApkInstallMonitor {
     fun start(context: Context) {
         val app = context.applicationContext
         synchronized(lock) {
+            enabled = true
             if (receiver == null) {
                 val r = PackageInstallReceiver()
                 val filter = IntentFilter().apply {
@@ -60,6 +68,7 @@ object ApkInstallMonitor {
     fun stop(context: Context) {
         val app = context.applicationContext
         val r = synchronized(lock) {
+            enabled = false
             val current = receiver
             receiver = null
             current
@@ -68,6 +77,7 @@ object ApkInstallMonitor {
     }
 
     private fun catchUpChangedPackages(app: Context) {
+        if (!enabled) return
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val currentBoot = currentBootStamp(app)
         val stored = if (prefs.contains(KEY_SEQUENCE)) {
@@ -85,11 +95,14 @@ object ApkInstallMonitor {
         val startFrom = catchUpStartSequence(stored, currentBoot)
         val changed = app.packageManager.getChangedPackages(startFrom ?: 0)
         if (startFrom != null) {
-            changed?.packageNames.orEmpty().forEach { pkg ->
+            for (pkg in changed?.packageNames.orEmpty()) {
+                // stop() giữa chừng: thoát KHÔNG lưu con trỏ để lần start() sau quét lại phần còn lại.
+                if (!enabled) return
                 // Gói đã gỡ cũng nằm trong danh sách: inspect trả null → bỏ qua.
                 runCatching { ApkGuardAlerts.onPackageInstalledOrUpdated(app, pkg) }
             }
         }
+        if (!enabled) return
 
         prefs.edit()
             .putInt(KEY_SEQUENCE, nextStoredSequence(startFrom, changed?.sequenceNumber))
