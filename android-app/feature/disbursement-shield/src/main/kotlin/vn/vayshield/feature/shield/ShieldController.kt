@@ -26,18 +26,23 @@ object ShieldController {
      */
     fun arm(context: Context, source: String, enableFlagSecure: Boolean = true): Boolean {
         if (!isValidShieldSource(source)) return false
-        return runCatching {
+        val started = runCatching {
             DisbursementShieldForegroundService.startShield(
                 context.applicationContext,
                 enableFlagSecure = enableFlagSecure,
                 source = source,
             )
         }.isSuccess
+        // Đồng bộ phiên khiên lên server (lấy session_id cho evaluate-response/escalate). Khôi phục sau
+        // reboot thì giữ session cũ, không tạo phiên mới.
+        if (started && source != ShieldSource.RESTORE) ShieldBackend.armAsync(context)
+        return started
     }
 
     fun disarm(context: Context) {
         val app = context.applicationContext
         clearExpiry(app)
+        ShieldBackend.clearSession(app)
         app.stopService(Intent(app, DisbursementShieldForegroundService::class.java))
     }
 
