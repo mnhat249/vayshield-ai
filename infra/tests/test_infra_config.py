@@ -440,7 +440,9 @@ def test_ec_ops_preflight_and_backend_dev_only_guard_equivalent() -> None:
 
     from app.core import config as cfg
 
-    spec = importlib.util.spec_from_file_location("preflight_mod", INFRA / "scripts" / "preflight.py")
+    spec = importlib.util.spec_from_file_location(
+        "preflight_mod", INFRA / "scripts" / "preflight.py"
+    )
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
     sys.modules["preflight_mod"] = mod
