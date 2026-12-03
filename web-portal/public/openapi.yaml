@@ -1087,6 +1087,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Dịch vụ hạ cấp (SERVICE_DEGRADED) — dùng đường hạ cấp, vd form 3 ô
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/v1/ops/simo-dossier:
     get:
       tags:
@@ -1149,6 +1155,12 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
           description: Lỗi nội bộ (JSON, không bao giờ HTML — EC-OPS23)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Dịch vụ hạ cấp (SERVICE_DEGRADED) — dùng đường hạ cấp, vd form 3 ô
           content:
             application/json:
               schema:

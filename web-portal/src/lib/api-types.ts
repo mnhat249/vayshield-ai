@@ -3424,6 +3424,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description Dịch vụ hạ cấp (SERVICE_DEGRADED) — dùng đường hạ cấp, vd form 3 ô */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     opsSimoDossier: {
@@ -3494,6 +3503,15 @@ export interface operations {
             };
             /** @description Lỗi nội bộ (JSON, không bao giờ HTML — EC-OPS23) */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Dịch vụ hạ cấp (SERVICE_DEGRADED) — dùng đường hạ cấp, vd form 3 ô */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

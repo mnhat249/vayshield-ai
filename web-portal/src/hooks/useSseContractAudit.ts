@@ -43,6 +43,16 @@ export interface AuditResultTerms {
   tenure_days: number | null;
 }
 
+/** B3/T07: số thật từ `audit.fields_extracted`; không có số nào -> null (không bịa). */
+export function termsFromFields(
+  fields: AuditFieldsExtractedEvent | null
+): AuditResultTerms | null {
+  const total = fields?.total_repayment_vnd ?? null;
+  const days = fields?.tenure_days ?? null;
+  if (total === null && days === null) return null;
+  return { total_repayment_vnd: total, tenure_days: days };
+}
+
 export interface CompletedAuditResult {
   auditId: string;
   source: AuditResultSource;
@@ -195,7 +205,7 @@ export function useSseContractAudit(auth: BorrowerAuthOptions) {
                 result: {
                   auditId: currentAuditId ?? "",
                   source: "photo",
-                  terms: null,
+                  terms: termsFromFields(currentFields),
                   sanitized: currentSanitized,
                   vietqr: currentVietqr,
                   fields: currentFields,
@@ -429,7 +439,7 @@ export function useSseContractAudit(auth: BorrowerAuthOptions) {
                 result: {
                   auditId: currentAuditId ?? "",
                   source: "sample",
-                  terms: null,
+                  terms: termsFromFields(currentFields),
                   sanitized: currentSanitized,
                   vietqr: currentVietqr,
                   fields: currentFields,
