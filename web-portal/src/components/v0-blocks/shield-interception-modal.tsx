@@ -60,7 +60,6 @@ export function ShieldInterceptionModal({
 }: ShieldInterceptionModalProps) {
   const interception = useVayShieldStore((s) => s.interception);
   const incomingRescueCard = useVayShieldStore((s) => s.incomingRescueCard);
-  const sandboxMode = useVayShieldStore((s) => s.sandboxMode);
   const closeInterception = useVayShieldStore((s) => s.closeInterception);
   const setHsmState = useVayShieldStore((s) => s.setHsmState);
 
@@ -200,9 +199,13 @@ export function ShieldInterceptionModal({
         );
       }
     } catch (err) {
-      if (err instanceof ApiClientError && err.status === 403 && sandboxMode) {
+      if (
+        err instanceof ApiClientError &&
+        (err.status === 401 || err.status === 403) &&
+        Boolean(auth.sandboxToken)
+      ) {
         setEscalatedInfo(
-          "Phiên Dùng thử (Sandbox) chặn gửi tin nhắn thật để tránh làm phiền số điện thoại thật. Hãy tắt Sandbox và ghép đôi 2 tab trình duyệt để kiểm thử báo động 2 chiều thật!"
+          "Phiên Dùng thử (Sandbox) chặn gửi tin nhắn thật để tránh làm phiền số điện thoại thật. Muốn thử báo động 2 chiều thật: mở trang Khiên (/shield) ở một tab để lấy mã ghép đôi, rồi nhập mã đó ở trang Người thân (/guardian) trong tab khác."
         );
       } else {
         toast.error(

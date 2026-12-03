@@ -337,7 +337,15 @@ export function TriageWorkbench() {
                     </div>
                     <div className="flex items-center justify-between gap-3 py-2">
                       <dt className="text-muted-foreground">Công an</dt>
-                      <dd className="font-medium tabular-nums">{dossier.police_hotline}</dd>
+                      <dd className="font-medium tabular-nums">
+                        <a
+                          href={`tel:${dossier.police_hotline.replace(/\s+/g, "")}`}
+                          aria-label={`Gọi ${dossier.police_hotline} (Công an)`}
+                          className="inline-flex min-h-11 items-center text-danger underline underline-offset-4"
+                        >
+                          {dossier.police_hotline}
+                        </a>
+                      </dd>
                     </div>
                     <div className="flex items-center justify-between gap-3 py-2 last:pb-0">
                       <dt className="text-muted-foreground">Mã hồ sơ</dt>
