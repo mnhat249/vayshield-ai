@@ -82,7 +82,7 @@
   --accent-foreground: #0B4F4A;
   --destructive: #C83E2B;
   --border: #E4E1D9;
-  --input: #D9D5CB;
+  --input: #8A867B; /* >= 3:1 vs card, WCAG 1.4.11 */
   --ring: #0B4F4A;
 
   --brand: #0B4F4A;
@@ -139,7 +139,7 @@
   --accent-foreground: #2DD4BF;
   --destructive: #F87171;
   --border: #262B34;
-  --input: #2C323D;
+  --input: #6B7280; /* >= 3:1 vs card, WCAG 1.4.11 */
   --ring: #2DD4BF;
 
   --brand: #2DD4BF;

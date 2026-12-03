@@ -24,6 +24,7 @@ import { useVietnameseVoice } from "@/hooks/useVietnameseVoice";
 import type { BorrowerAuthOptions } from "@/lib/api-client";
 import { useVayShieldStore } from "@/stores/useVayShieldStore";
 import { cn } from "@/lib/utils";
+import { ROLE_LINKS } from "./role-links";
 
 interface BorrowerShellProps {
   children: React.ReactNode;
@@ -96,12 +97,6 @@ export function BorrowerShell({ children, hasCompletedAudit = false }: BorrowerS
     { href: "/triage", label: "Cấp cứu 60 phút", shortLabel: "Cấp cứu", icon: FirstAidKit },
   ];
 
-  const roleLinks = [
-    { href: "/workspace", title: "Fraud Ops Studio", desc: "Đồ thị giao dịch và trợ lý điều tra cho ngân hàng" },
-    { href: "/demo", title: "Cổng trình diễn giám khảo", desc: "Kịch bản Sandbox 3 bước, cô lập an toàn" },
-    { href: "/guardian", title: "Cổng người thân", desc: "Nhập mã 6 ký tự để gửi thẻ giải cứu" },
-  ];
-
   return (
     <div className="min-h-dvh bg-background pb-24 lg:pb-12">
       <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur">
@@ -144,17 +139,17 @@ export function BorrowerShell({ children, hasCompletedAudit = false }: BorrowerS
             <Button
               variant="ghost"
               size="sm"
-              className="hidden sm:inline-flex"
               aria-expanded={roleMenuOpen}
               onClick={() => setRoleMenuOpen((v) => !v)}
             >
-              Dành cho tổ chức
+              <span className="sm:hidden">Tổ chức</span>
+              <span className="hidden sm:inline">Dành cho tổ chức</span>
               <CaretDown size={14} weight="regular" />
             </Button>
 
             {roleMenuOpen && (
               <div className="absolute right-0 top-12 z-40 w-72 rounded-lg border border-border bg-popover p-1 shadow-lg">
-                {roleLinks.map((link) => (
+                {ROLE_LINKS.map((link) => (
                   <Link
                     key={link.href}
                     href={link.href}
