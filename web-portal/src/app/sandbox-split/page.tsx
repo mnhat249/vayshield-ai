@@ -15,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 /**
  * Xem song song cho giám khảo (EC-UX19):
- * - Desktop (>= md): ResizablePanelGroup chia 3 góc nhìn: Người đi vay (/?sandbox=1) | Người thân (/guardian) | Fraud Ops (/workspace).
+ * - Desktop (>= md): ResizablePanelGroup chia 3 góc nhìn: Người đi vay (/?embed=borrower&sandbox=1, không bị chuyển sang /demo) | Người thân (/guardian) | Fraud Ops (/workspace).
  * - Màn hình hẹp (< md): gập thành Tabs.
  */
 export default function SandboxSplitViewPage() {
@@ -44,7 +44,7 @@ export default function SandboxSplitViewPage() {
             <div className="flex h-full flex-col">
               <div className="flex h-10 shrink-0 items-center justify-between border-b px-3 text-sm font-medium">
                 <span>Người đi vay</span>
-                <Link href="/?sandbox=1" target="_blank" className="text-xs font-normal text-primary hover:underline">
+                <Link href={BORROWER_EMBED_SRC} target="_blank" className="text-xs font-normal text-primary hover:underline">
                   Mở tab riêng ↗
                 </Link>
               </div>
