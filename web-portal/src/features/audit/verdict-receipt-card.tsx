@@ -28,6 +28,7 @@ import type { CompletedAuditResult } from "@/hooks/useSseContractAudit";
 import { DAILY_WAGE_PRESETS, VERDICT_COPY, type TrafficTone } from "@/lib/microcopy";
 import type { QuickCalculateRequest, RecalculateRequest } from "@/lib/sse-types";
 import { formatDaysToVietnamese, vndToVietnameseWords } from "@/lib/vnd-words";
+import { aprPercentFromVerdict } from "./apr-format";
 import { useVayShieldStore } from "@/stores/useVayShieldStore";
 import { cn } from "@/lib/utils";
 
@@ -99,10 +100,8 @@ export function VerdictReceiptCard({
     verdict.kernel_signal === "INFINITE_APR_ADVANCE_FEE_SCAM" ||
     verdict.verdict_code === "V_RED_ADVANCE_FEE";
 
-  const aprPercent =
-    verdict.apr_vn_365 !== null && verdict.apr_vn_365 !== undefined
-      ? Number((verdict.apr_vn_365 * 100).toFixed(1))
-      : null;
+  // apr_vn_365 đã là %/năm (backend pct() ×100): KHÔNG nhân thêm.
+  const aprPercent = aprPercentFromVerdict(verdict);
 
   // Quy đổi lại số ngày công tức thì khi người dùng bấm chọn mức ngày công tại chỗ!
   const baseWorkdays = verdict.lost_workdays ?? 0;
