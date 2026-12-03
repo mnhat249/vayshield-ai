@@ -9,6 +9,8 @@ const push = vi.hoisted(() => ({
   perm: "default" as string,
   sub: null as unknown,
   hang: false,
+  valid: true,
+  slowMs: 0,
 }));
 
 vi.mock("@/lib/api-client", () => ({
@@ -25,7 +27,8 @@ vi.mock("@/lib/push", () => ({
   getPushSupport: () => push.support,
   getPermissionState: () => push.perm,
   registerServiceWorker: vi.fn(async () => true),
-  subscribeForPush: vi.fn(() => (push.hang ? new Promise(() => {}) : Promise.resolve(push.sub))),
+  subscribeForPush: vi.fn(() => new Promise((r) => setTimeout(() => r(push.sub), push.slowMs))),
+  hasValidSubscription: vi.fn(async () => push.valid),
   watchNotificationPermission: () => () => {},
 }));
 
@@ -49,6 +52,8 @@ beforeEach(() => {
   push.perm = "default";
   push.sub = SUB;
   push.hang = false;
+  push.valid = true;
+  push.slowMs = 0;
   window.localStorage.clear();
 });
 
@@ -150,17 +155,63 @@ describe("Guardian + Web Push: trung thực sau ghép đôi", () => {
     expect(confirm).toHaveBeenCalledTimes(1);
   });
 
-  it("push treo quá 8 giây -> vẫn ghép đôi với null", async () => {
+  it("hộp thoại quyền mở 20 giây -> pair-confirm vẫn chứa subscription (component không tự timeout)", async () => {
     vi.useFakeTimers();
     try {
-      push.hang = true;
+      push.slowMs = 20_000;
       render(<GuardianWorkbench initialCode="K7M9P2" />);
       fireEvent.click(screen.getByRole("button", { name: /Kết nối bảo hộ/i }));
-      await act(async () => { await vi.advanceTimersByTimeAsync(8_100); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(9_000); });
+      expect(confirm).not.toHaveBeenCalled();
+      await act(async () => { await vi.advanceTimersByTimeAsync(11_500); });
       expect(confirm).toHaveBeenCalledTimes(1);
-      expect(confirm.mock.calls[0][0].webpush_subscription).toBeNull();
+      expect(confirm.mock.calls[0][0].webpush_subscription).toEqual(SUB);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["unsupported", /không nhận thông báo khi đóng tab/i],
+    ["ios-needs-install", /Màn hình chính rồi ghép đôi lại/i],
+    ["no-vapid-key", /Hệ thống chưa bật thông báo đẩy/i],
+  ])("màn đã ghép đôi, chưa gửi push, trạng thái %s -> microcopy riêng, không khuyên tạo mã mới", async (state, re) => {
+    push.support = state;
+    push.sub = null;
+    useVayShieldStore.getState().setGuardianSession({
+      linkId: "l9", guardianAlias: "a", borrowerDisplayLabel: "Mẹ", token: "t", expiresAt: "2030-01-01T00:00:00Z",
+    });
+    render(<GuardianWorkbench />);
+    expect(await screen.findByText(re)).toBeInTheDocument();
+    expect(screen.queryByText(/tạo mã mới/i)).toBeNull();
+  });
+
+  it("có cờ sent nhưng subscription không còn/sai key -> coi như chưa bật", async () => {
+    push.perm = "granted";
+    push.valid = false;
+    window.localStorage.setItem("vayshield.guardian.push-sent.l1", "1");
+    useVayShieldStore.getState().setGuardianSession({
+      linkId: "l1", guardianAlias: "a", borrowerDisplayLabel: "Mẹ", token: "t", expiresAt: "2030-01-01T00:00:00Z",
+    });
+    render(<GuardianWorkbench />);
+    expect(await screen.findByText(/chưa bật cho kết nối này/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Đã bật thông báo khẩn/i)).toBeNull();
+  });
+
+  it("Thoát xoá cờ sent", async () => {
+    await pair();
+    await screen.findByText(/Đã bật thông báo khẩn/i);
+    fireEvent.click(screen.getByRole("button", { name: /Thoát/i }));
+    expect(window.localStorage.getItem("vayshield.guardian.push-sent.l1")).toBeNull();
+  });
+
+  it("localStorage ném lỗi -> vẫn giữ trạng thái đã bật trong phiên", async () => {
+    const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
+    try {
+      await pair();
+      expect(await screen.findByText(/Đã bật thông báo khẩn/i)).toBeInTheDocument();
+    } finally {
+      spy.mockRestore();
     }
   });
 

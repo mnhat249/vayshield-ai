@@ -5,6 +5,7 @@ import {
   isAllowedPushEndpoint,
   PUSH_ALLOWED_HOST_SUFFIXES,
   getPushSupport,
+  hasValidSubscription,
   safeOpenPath,
   subscribeForPush,
   urlBase64ToUint8Array,
@@ -187,6 +188,77 @@ describe("allowlist push host", () => {
     expect(isAllowedPushEndpoint("https://evilfcm.googleapis.com/x")).toBe(false);
     expect(isAllowedPushEndpoint("https://fcm.googleapis.com.evil.example/x")).toBe(false);
     expect(isAllowedPushEndpoint("http://fcm.googleapis.com/x")).toBe(false);
+  });
+});
+
+describe("isAllowedPushEndpoint khớp backend (port/userinfo/dấu chấm/ký tự lạ)", () => {
+  it.each([
+    "https://fcm.googleapis.com:8443/x",
+    "https://user@fcm.googleapis.com/x",
+    "https://user:pw@fcm.googleapis.com/x",
+    "https://fcm.googleapis.com./x",
+    "https://fcm.googleapis.com\\@evil.com/x",
+    "https://fcm.googleapis.com\uff0eevil.com/x",
+    "https://ｆｃｍ.googleapis.com/x",
+  ])("từ chối %s", (u) => {
+    expect(isAllowedPushEndpoint(u)).toBe(false);
+  });
+  it("chấp nhận cổng 443 mặc định", () => {
+    expect(isAllowedPushEndpoint("https://fcm.googleapis.com:443/x")).toBe(true);
+  });
+});
+
+describe("hai pha: xin quyền không timeout, subscribe có timeout 8s", () => {
+  it("requestPermission trả lời sau 20s -> vẫn có subscription", async () => {
+    vi.useFakeTimers();
+    try {
+      const { env, requestPermission } = makeEnv();
+      requestPermission.mockImplementation(
+        () => new Promise<NotificationPermission>((r) => setTimeout(() => r("granted"), 20_000))
+      );
+      const p = subscribeForPush(env);
+      await vi.advanceTimersByTimeAsync(20_100);
+      expect((await p)?.endpoint).toContain("abc123456");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("requestPermission được gọi đồng bộ (giữ user activation)", () => {
+    const { env, requestPermission } = makeEnv();
+    void subscribeForPush(env);
+    expect(requestPermission).toHaveBeenCalledTimes(1);
+  });
+  it("subscribe treo quá 8s -> null", async () => {
+    vi.useFakeTimers();
+    try {
+      const { env, subscribe } = makeEnv();
+      subscribe.mockImplementation(() => new Promise(() => {}));
+      const p = subscribeForPush(env);
+      await vi.advanceTimersByTimeAsync(8_100);
+      expect(await p).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("hasValidSubscription", () => {
+  const good = () => ({ options: { applicationServerKey: urlBase64ToUint8Array(KEY).buffer }, toJSON: () => ({}) });
+  it("có subscription đúng key -> true", async () => {
+    const { env, getSubscription } = makeEnv();
+    getSubscription.mockResolvedValueOnce(good());
+    expect(await hasValidSubscription(env)).toBe(true);
+  });
+  it("không có subscription -> false", async () => {
+    const { env } = makeEnv();
+    expect(await hasValidSubscription(env)).toBe(false);
+  });
+  it("sai key -> false", async () => {
+    const { env, getSubscription } = makeEnv();
+    const bad = urlBase64ToUint8Array(KEY);
+    bad[2] ^= 0xff;
+    getSubscription.mockResolvedValueOnce({ options: { applicationServerKey: bad.buffer }, toJSON: () => ({}) });
+    expect(await hasValidSubscription(env)).toBe(false);
   });
 });
 

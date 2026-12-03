@@ -49,10 +49,12 @@ export const PUSH_ALLOWED_HOST_SUFFIXES = [
 ] as const;
 
 export function isAllowedPushEndpoint(endpoint: string): boolean {
+  // Chỉ ASCII in được, không backslash: tránh khác biệt phân tích URL giữa trình duyệt và backend.
+  if (/[^\x21-\x7e]/.test(endpoint) || endpoint.includes("\\")) return false;
   try {
     const u = new URL(endpoint);
-    if (u.protocol !== "https:") return false;
-    const host = u.hostname.toLowerCase().replace(/\.$/, "");
+    if (u.protocol !== "https:" || u.port !== "" || u.username || u.password) return false;
+    const host = u.hostname.toLowerCase();
     return PUSH_ALLOWED_HOST_SUFFIXES.some((x) => host === x || host.endsWith("." + x));
   } catch {
     return false;
@@ -170,8 +172,44 @@ function toContractShape(raw: unknown): WebPushSubscription | null {
   return { endpoint: r.endpoint, keys: { p256dh: k.p256dh, auth: k.auth } };
 }
 
+export const PUSH_SUBSCRIBE_TIMEOUT_MS = 8_000;
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => resolve(null), ms);
+    p.then(
+      (v) => {
+        clearTimeout(t);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(t);
+        reject(e);
+      }
+    );
+  });
+}
+
+/** Kiểm tra subscription hiện có còn và đúng key VAPID hiện tại (không tạo mới, không xin quyền). */
+export async function hasValidSubscription(env: PushEnv, timeoutMs = 3_000): Promise<boolean> {
+  const sw = env.serviceWorker;
+  const vapid = env.vapidPublicKey;
+  if (!sw || !vapid || getPushSupport(env) !== "supported") return false;
+  try {
+    const found = await withTimeout(
+      sw.ready.then((r) => r.pushManager.getSubscription()),
+      timeoutMs
+    );
+    if (!found) return false;
+    return sameKey(found.options?.applicationServerKey, urlBase64ToUint8Array(vapid));
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Xin quyền (gọi sau hành động người dùng) và đăng ký push.
+ * Hai pha. (1) Xin quyền: KHÔNG timeout và là lệnh await đầu tiên (giữ user activation, người dùng
+ * có thể đọc hộp thoại lâu). (2) register/ready/subscribe: giới hạn 8 giây.
  * Trả null (không ném) khi không thể; không log endpoint/keys.
  */
 export async function subscribeForPush(env: PushEnv): Promise<WebPushSubscription | null> {
@@ -186,24 +224,31 @@ export async function subscribeForPush(env: PushEnv): Promise<WebPushSubscriptio
         ? await notification.requestPermission()
         : notification.permission;
     if (permission !== "granted") return null;
-    await sw.register("/sw.js", { scope: "/" });
-    const registration = await sw.ready;
-    const existing = await registration.pushManager.getSubscription();
-    const wanted = urlBase64ToUint8Array(vapid);
-    let reusable = existing;
-    if (existing && !sameKey(existing.options?.applicationServerKey, wanted)) {
-      // Subscription gắn key VAPID khác -> push chết lặng lẽ; huỷ và tạo mới.
-      await existing.unsubscribe?.();
-      reusable = null;
-    }
-    const subscription =
-      reusable ??
-      (await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: wanted,
-      }));
-    return toContractShape(subscription.toJSON());
+    return await withTimeout(createSubscription(sw, vapid), PUSH_SUBSCRIBE_TIMEOUT_MS);
   } catch {
     return null;
   }
+}
+
+async function createSubscription(
+  sw: NonNullable<PushEnv["serviceWorker"]>,
+  vapid: string
+): Promise<WebPushSubscription | null> {
+  await sw.register("/sw.js", { scope: "/" });
+  const registration = await sw.ready;
+  const existing = await registration.pushManager.getSubscription();
+  const wanted = urlBase64ToUint8Array(vapid);
+  let reusable = existing;
+  if (existing && !sameKey(existing.options?.applicationServerKey, wanted)) {
+    // Subscription gắn key VAPID khác -> push chết lặng lẽ; huỷ và tạo mới.
+    await existing.unsubscribe?.();
+    reusable = null;
+  }
+  const subscription =
+    reusable ??
+    (await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: wanted,
+    }));
+  return toContractShape(subscription.toJSON());
 }

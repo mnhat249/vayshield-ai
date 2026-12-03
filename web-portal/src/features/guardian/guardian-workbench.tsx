@@ -28,6 +28,7 @@ import {
   getBrowserPushEnv,
   getPermissionState,
   getPushSupport,
+  hasValidSubscription,
   registerServiceWorker,
   subscribeForPush,
   watchNotificationPermission,
@@ -50,11 +51,15 @@ type PushUiState =
   | "ios-needs-install"
   | "no-vapid-key";
 
-const PUSH_TIMEOUT_MS = 8_000;
 const PUSH_FLAG_PREFIX = "vayshield.guardian.push-sent.";
 
 // Cờ "subscription đã gửi qua pair-confirm" — lưu riêng theo linkId (store nằm ngoài vùng task).
+// Giữ thêm bản trong bộ nhớ để localStorage lỗi vẫn đúng trong phiên.
+const pushSentMemory = new Map<string, boolean>();
+
 function readPushSentFlag(linkId: string): boolean {
+  const mem = pushSentMemory.get(linkId);
+  if (mem !== undefined) return mem;
   try {
     return window.localStorage.getItem(PUSH_FLAG_PREFIX + linkId) === "1";
   } catch {
@@ -63,11 +68,12 @@ function readPushSentFlag(linkId: string): boolean {
 }
 
 function writePushSentFlag(linkId: string, sent: boolean): void {
+  pushSentMemory.set(linkId, sent);
   try {
     if (sent) window.localStorage.setItem(PUSH_FLAG_PREFIX + linkId, "1");
     else window.localStorage.removeItem(PUSH_FLAG_PREFIX + linkId);
   } catch {
-    // bỏ qua: chỉ ảnh hưởng thông báo trạng thái
+    // bỏ qua: bản trong bộ nhớ vẫn đúng trong phiên
   }
 }
 
@@ -106,6 +112,35 @@ function PairedPushNotice({ state, sent }: { state: PushUiState; sent: boolean }
         <CheckCircle size={16} weight="fill" aria-hidden="true" />
         <AlertDescription>
           Đã bật thông báo khẩn cho kết nối này. Bạn vẫn nhận được cảnh báo khi đóng tab.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "unsupported") {
+    return (
+      <Alert variant="caution">
+        <AlertDescription>
+          Trình duyệt này không nhận thông báo khi đóng tab. Giữ tab mở hoặc dùng số điện thoại dự
+          phòng.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "ios-needs-install") {
+    return (
+      <Alert variant="caution">
+        <AlertDescription>
+          Để nhận thông báo khi đóng tab, hãy cài VayShield từ Chia sẻ &rarr; Thêm vào MH chính, mở
+          từ Màn hình chính rồi ghép đôi lại.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (state === "no-vapid-key") {
+    return (
+      <Alert variant="caution">
+        <AlertDescription>
+          Hệ thống chưa bật thông báo đẩy. Hãy giữ tab mở để nhận cảnh báo.
         </AlertDescription>
       </Alert>
     );
@@ -214,7 +249,25 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
 
   const linkId = guardianSession?.linkId ?? null;
   useEffect(() => {
-    setPushSent(linkId ? readPushSentFlag(linkId) : false);
+    if (!linkId) {
+      setPushSent(false);
+      return;
+    }
+    const flagged = readPushSentFlag(linkId);
+    setPushSent(flagged);
+    if (!flagged) return;
+    // Cờ chỉ đáng tin nếu subscription còn và đúng key VAPID hiện tại.
+    let cancelled = false;
+    const env = getBrowserPushEnv();
+    if (!env) return;
+    void hasValidSubscription(env).then((ok) => {
+      if (cancelled || ok) return;
+      writePushSentFlag(linkId, false);
+      setPushSent(false);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [linkId]);
 
   // Xin quyền + subscribe (chỉ gọi từ hành động ghép đôi). Quá hạn hoặc lỗi -> null.
@@ -225,10 +278,8 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
       setPushState(derivePushState(env));
       return null;
     }
-    const sub = await Promise.race([
-      subscribeForPush(env).catch(() => null),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), PUSH_TIMEOUT_MS)),
-    ]);
+    // Không timeout ở đây: người dùng có thể đọc hộp thoại quyền lâu; push.ts tự giới hạn pha subscribe.
+    const sub = await subscribeForPush(env).catch(() => null);
     const after = getBrowserPushEnv();
     if (after) {
       const next = derivePushState(after);
@@ -445,6 +496,7 @@ export function GuardianWorkbench({ initialCode = "" }: GuardianWorkbenchProps) 
             variant="ghost"
             size="sm"
             onClick={() => {
+              if (guardianSession) writePushSentFlag(guardianSession.linkId, false);
               setGuardianSession(null);
               setActiveAlert(null);
               toast.info("Đã ngắt phiên bảo hộ trên máy này.");
