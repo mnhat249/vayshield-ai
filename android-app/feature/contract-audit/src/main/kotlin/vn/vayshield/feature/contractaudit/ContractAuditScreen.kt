@@ -4,12 +4,21 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -38,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -50,6 +60,7 @@ import vn.vayshield.core.hsm.CashFlowRecalculator
  * - Hỗ trợ `imePadding()` chống bàn phím che nút Tính lại (EC-UX10).
  * - Phân biệt cảnh báo bằng cả hình khối icon + chữ đậm AAA (EC-UX07).
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ContractAuditScreen(
     sharedImages: List<Uri> = emptyList(),
@@ -57,6 +68,7 @@ fun ContractAuditScreen(
     onArmShieldRequested: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     var pickedUris by remember(sharedImages) { mutableStateOf(sharedImages) }
     var showManualCalculator by remember { mutableStateOf(false) }
 
@@ -65,6 +77,20 @@ fun ContractAuditScreen(
     var daysText by remember { mutableStateOf("30") }
     var upfrontText by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<CashFlowRecalculator.RecalculationResult?>(null) }
+
+    var showStopDialog by remember { mutableStateOf(false) }
+    var dialFailed by remember { mutableStateOf(false) }
+    var recalcTick by remember { mutableIntStateOf(0) }
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val focusRequester = remember { FocusRequester() }
+
+    // "Sửa lại số liệu": cuộn tới form rồi focus ô đầu tiên (form đã được hiện trước khi tick đổi).
+    LaunchedEffect(recalcTick) {
+        if (recalcTick > 0) {
+            bringIntoViewRequester.bringIntoView()
+            focusRequester.requestFocus()
+        }
+    }
 
     val mediaPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 4),
@@ -134,7 +160,9 @@ fun ContractAuditScreen(
 
         if (showManualCalculator || pickedUris.isNotEmpty()) {
             Card(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewRequester(bringIntoViewRequester),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
             ) {
                 Column(
@@ -153,7 +181,9 @@ fun ContractAuditScreen(
                         placeholder = { Text("Ví dụ: 8500000") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester),
                     )
                     OutlinedTextField(
                         value = repayText,
@@ -255,16 +285,88 @@ fun ContractAuditScreen(
                         text = "Tiền lãi & phí tương đương: ${"%.1f".format(r.lostWorkdays)} ngày công lao động",
                         style = MaterialTheme.typography.bodyLarge,
                     )
-                    if (!isRed) {
-                        Button(
-                            onClick = onArmShieldRequested,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF047857)),
-                        ) {
-                            Text("Bật Khiên 24h bảo vệ sau khi nhận tiền", fontWeight = FontWeight.Bold)
+                    val verdictColor = when {
+                        isRed -> VerdictColor.RED
+                        isGreen -> VerdictColor.GREEN
+                        else -> VerdictColor.YELLOW
+                    }
+                    if (isGreen) {
+                        Text(
+                            text = GREEN_INSURANCE_REMINDER,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = fg,
+                        )
+                    }
+                    actionsFor(verdictColor).forEach { action ->
+                        val onClick: () -> Unit = {
+                            when (action.kind) {
+                                ResultActionKind.STOP_TRANSACTION -> showStopDialog = true
+                                ResultActionKind.OPEN_EMERGENCY -> {
+                                    if (!ContractAuditActions.openEmergency(context)) dialFailed = true
+                                }
+                                ResultActionKind.ARM_SHIELD -> onArmShieldRequested()
+                                ResultActionKind.RECALCULATE -> {
+                                    showManualCalculator = true
+                                    recalcTick += 1
+                                }
+                            }
                         }
+                        if (action.primary) {
+                            Button(
+                                onClick = onClick,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = fg),
+                            ) {
+                                Text(action.label, fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = onClick,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp),
+                            ) {
+                                Text(action.label, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    if (dialFailed) {
+                        Text(
+                            text = "Không mở được trình quay số. Hãy tự gọi Công an: ${ContractAuditActions.EMERGENCY_PHONE}",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = fg,
+                        )
+                    }
+                    if (showStopDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showStopDialog = false },
+                            title = { Text("Dừng lại ngay", fontWeight = FontWeight.Bold) },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("• Không chuyển thêm bất kỳ khoản tiền nào.")
+                                    Text("• Không đọc mã OTP cho bất kỳ ai.")
+                                    Text("• Không cài ứng dụng theo đường link họ gửi.")
+                                }
+                            },
+                            confirmButton = {
+                                Button(
+                                    onClick = { showStopDialog = false },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text("Tôi đã hiểu") }
+                            },
+                            dismissButton = {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (!ContractAuditActions.dialHotline(context)) dialFailed = true
+                                        showStopDialog = false
+                                    },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text("Gọi Công an 113") }
+                            },
+                        )
                     }
                 }
             }
