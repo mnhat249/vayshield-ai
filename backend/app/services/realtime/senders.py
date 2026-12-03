@@ -55,19 +55,42 @@ class SmsSender(Protocol):
     async def send(self, contact: FallbackContact, message_vi: str) -> bool: ...
 
 
+def _https_443_host(url: str) -> str | None:
+    """Host chữ thường nếu ``url`` là HTTPS cổng 443, không userinfo, host ASCII; khác → ``None``.
+
+    KHÔNG BAO GIỜ ném (X1): ``urlsplit``/``.hostname``/``.port`` ném ``ValueError`` với IPv6 sai
+    (``https://[zz/x``), cổng ngoài 0–65535 hoặc không phải số, netloc chứa ký tự Unicode chuẩn hoá
+    NFKC thành ``/?#@:`` — mọi ca đó coi là URL không hợp lệ.
+    """
+    try:
+        parts = urlsplit(url)
+        host = (parts.hostname or "").lower()
+        port = parts.port
+    except ValueError:  # gồm cả UnicodeError
+        return None
+    if parts.scheme != "https" or not host or port not in (None, 443) or "@" in parts.netloc:
+        return None
+    if not host.isascii():  # host Unicode/đồng hình: cấu hình hợp lệ phải dùng punycode
+        return None
+    return host
+
+
 def is_allowed_push_endpoint(endpoint: str) -> bool:
-    parts = urlsplit(endpoint)
-    host = (parts.hostname or "").lower()
-    if parts.scheme != "https" or not host or parts.port not in (None, 443) or parts.username:
+    host = _https_443_host(endpoint)
+    if host is None:
         return False
     return any(host == s or host.endswith("." + s) for s in ALLOWED_PUSH_HOST_SUFFIXES)
 
 
 def is_allowed_webhook_url(url: str) -> bool:
-    """Chỉ nhận HTTPS công khai cổng 443, chặn loopback/RFC1918/link-local để chống SSRF."""
-    parts = urlsplit(url)
-    host = (parts.hostname or "").lower().rstrip(".")
-    if parts.scheme != "https" or not host or parts.port not in (None, 443) or parts.username:
+    """Chỉ nhận HTTPS công khai cổng 443, chặn loopback/RFC1918/link-local để chống SSRF.
+
+    URL xấu (không phân tích được) → ``False``, không ném (X1)."""
+    raw_host = _https_443_host(url)
+    if raw_host is None:
+        return False
+    host = raw_host.rstrip(".")
+    if not host:
         return False
     if host == "localhost" or any(host.endswith(suf) for suf in _FORBIDDEN_HOST_SUFFIXES):
         return False
