@@ -3,11 +3,11 @@
 Plan: [`../phase2-sessions.md`](../phase2-sessions.md) · Cập nhật %: `node .claude/scripts/progress.js phase2-sessions --write`
 
 <!-- progress:start -->
-**Tổng tiến độ: 10.9%** `[██░░░░░░░░░░░░░░░░░░]` — merged 1/11 task · cập nhật 2026-12-03
+**Tổng tiến độ: 9.7%** `[██░░░░░░░░░░░░░░░░░░]` — merged 1/11 task · cập nhật 2026-12-03
 
 | Wave | Tiến độ | | Mốc | Tiến độ |
 |---|---|---|---|---|
-| W1 | 61% | | S1 | 50% |
+| W1 | 54% | | S1 | 44% |
 | W2 | 0% | | S2 | 0% |
 | W3 | 0% | | S3 | 0% |
 | W4 | 0% | | S4 | 0% |
@@ -23,7 +23,7 @@ Cột **Mốc** = session (S1..S6). Dòng T20/T30/T40/T50/T60 là khung session,
 | ID | WP | Task | Wave | Mốc | Phụ thuộc | Trọng số | Trạng thái | Branch | Verify | Review | Cập nhật | Ghi chú |
 |----|----|------|------|-----|-----------|---------:|-----------|--------|--------|--------|----------|---------|
 | T01 | WP2-07 | Android CI xanh (lint QueryAllPackages) | 1 | S1 | – | 4 | merged | main e9783f1 | Android CI main xanh (e9783f1) | người làm trực tiếp trên main | 2026-12-03 | tools:ignore + lý do; Play cần Permissions Declaration |
-| T02 | WP2-04 | Web Push thật cho /guardian | 1 | S1 | – | 4 | implemented | task/phase2-sessions/T02 | – | – | 2026-12-03 | sw.js chưa được register |
+| T02 | WP2-04 | Web Push thật cho /guardian | 1 | S1 | – | 4 | running | task/phase2-sessions/T02 | fail(MAJOR: safeOpenPath lọt "/\\t/evil" → open redirect; còn lại PASS 77✓, build ✓, 0 lỗi console) | – | 2026-12-03 | sw.js chưa được register |
 | T03 | WP1-11 | Benchmark trung thực (nợ review T17) | 1 | S1 | – | 4 | verified | task/phase2-sessions/T03 | pass (21✓, ruff sạch, results full+quick tái lập từng byte, không nới SLA, 0 khoá API) | – | 2026-12-03 | Không gọi Gemini thật |
 | T04 | WP1-12 | Nợ review T20/T21 + CI lint infra | 1 | S1 | – | 3 | implemented | task/phase2-sessions/T04 | – | – | 2026-12-03 | |
 | T05 | WP2-10 | Smoke full-stack tìm lỗi runtime → BUGS.md | 1 | S1 | – | 3 | running | task/phase2-sessions/T05 | – | – | 2026-12-03 | Chỉ tìm, không sửa |
@@ -44,3 +44,4 @@ Cột **Mốc** = session (S1..S6). Dòng T20/T30/T40/T50/T60 là khung session,
 | 2026-12-03 | T04 implemented @ 0d7f67b (7 commit, 8 file trong owns): M1 CÒN LỖI→sửa (12/18 biến thể lọt guard dev-only; nay NFKC+casefold+giải mã đệ quy, preflight đồng bộ); M2/M5/M6 ĐÃ ỔN (có test chứng minh); M3/M4 bổ sung test EC-OPS16, EC-DB21 (pg, cần CI). Backend 3260✓ (agent báo) |
 | 2026-12-03 | T03 implemented @ 517655a (3 commit, chỉ benchmark-dataset/**): R1 một phần→sửa (đếm gọi GIẢ/THẬT, cột Nguon); R2 thêm đối chứng ROUTINE + SLA; R3 tái hiện (mẫu lỗi rơi khỏi mẫu số vẫn PASS)→n_ok/n_failed, FAIL nếu lỗi; R4 chạy lại quick+full (tái lập được). 0 FAIL, 1 NOT_MEASURED. README §3 có số gây hiểu lầm (17.000×, F1=1.0) → README-numbers.md, đề xuất T07 |
 | 2026-12-03 | /verify T03 PASS (test-runner): 21 test, tái lập results full+quick giống từng byte, ngưỡng SLA không nới, không lộ khoá |
+| 2026-12-03 | /verify T02 FAIL (1 major): ký tự điều khiển tab/LF/CR lọt safeOpenPath (WHATWG URL bỏ chúng → //evil). Các mục khác PASS: requestPermission 0 lần khi tải trang, không tràn ngang 1440/390. Gửi lại agent T02 sửa (test đỏ trước, 2 lớp: chặn control char + so origin sau resolve) |
