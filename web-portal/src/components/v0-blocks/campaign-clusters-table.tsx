@@ -29,6 +29,14 @@ interface CampaignClustersTableProps {
   onSelectMuleNode: (nodeId: string) => void;
 }
 
+/** Nhãn bắt buộc cho dữ liệu mô phỏng (EC-OPS16). */
+export const SIMULATED_DATA_LABEL = "[Dữ liệu Mô phỏng Thực tiễn]";
+
+/** Bỏ tiền tố nhãn khỏi tên chiến dịch để nhãn chỉ hiện đúng 1 lần (qua Badge). */
+export function stripSimulatedLabel(text: string): string {
+  return text.split(SIMULATED_DATA_LABEL).join("").replace(/\s+/g, " ").trim();
+}
+
 const TRAP_LABELS: Record<ScamTrap, string> = {
   TRAP_1_ADVANCE_FEE: "Bẫy 1 · Phí ứng trước",
   TRAP_2_SHARK_APK: "Bẫy 2 · APK tín dụng đen",
@@ -70,12 +78,10 @@ export function CampaignClustersTable({
             <div className="space-y-1 max-w-md whitespace-normal">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="font-medium text-foreground">
-                  {item.campaign_label}
+                  {stripSimulatedLabel(item.campaign_label)}
                 </span>
-                {item.is_simulated_seed && (
-                  <Badge variant="caution">
-                    [Dữ liệu Mô phỏng Thực tiễn]
-                  </Badge>
+                {(item.is_simulated_seed || item.campaign_label.includes(SIMULATED_DATA_LABEL)) && (
+                  <Badge variant="caution">{SIMULATED_DATA_LABEL}</Badge>
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
