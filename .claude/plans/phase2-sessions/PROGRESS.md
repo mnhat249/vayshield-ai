@@ -3,11 +3,11 @@
 Plan: [`../phase2-sessions.md`](../phase2-sessions.md) · Cập nhật %: `node .claude/scripts/progress.js phase2-sessions --write`
 
 <!-- progress:start -->
-**Tổng tiến độ: 8.8%** `[██░░░░░░░░░░░░░░░░░░]` — merged 1/11 task · cập nhật 2026-12-03
+**Tổng tiến độ: 10.8%** `[██░░░░░░░░░░░░░░░░░░]` — merged 1/11 task · cập nhật 2026-12-03
 
 | Wave | Tiến độ | | Mốc | Tiến độ |
 |---|---|---|---|---|
-| W1 | 49% | | S1 | 40% |
+| W1 | 60% | | S1 | 49% |
 | W2 | 0% | | S2 | 0% |
 | W3 | 0% | | S3 | 0% |
 | W4 | 0% | | S4 | 0% |
@@ -23,7 +23,7 @@ Cột **Mốc** = session (S1..S6). Dòng T20/T30/T40/T50/T60 là khung session,
 | ID | WP | Task | Wave | Mốc | Phụ thuộc | Trọng số | Trạng thái | Branch | Verify | Review | Cập nhật | Ghi chú |
 |----|----|------|------|-----|-----------|---------:|-----------|--------|--------|--------|----------|---------|
 | T01 | WP2-07 | Android CI xanh (lint QueryAllPackages) | 1 | S1 | – | 4 | merged | main e9783f1 | Android CI main xanh (e9783f1) | người làm trực tiếp trên main | 2026-12-03 | tools:ignore + lý do; Play cần Permissions Declaration |
-| T02 | WP2-04 | Web Push thật cho /guardian | 1 | S1 | – | 4 | running | task/phase2-sessions/T02 | fail(MAJOR: safeOpenPath lọt "/\\t/evil" → open redirect; còn lại PASS 77✓, build ✓, 0 lỗi console) | – | 2026-12-03 | sw.js chưa được register |
+| T02 | WP2-04 | Web Push thật cho /guardian | 1 | S1 | – | 4 | verified | task/phase2-sessions/T02 | pass sau sửa @65bef6a (92✓, 39 test push; open-redirect 2 lớp, orchestrator thử thêm 7 biến thể đều cùng origin) | – | 2026-12-03 | sw.js chưa được register |
 | T03 | WP1-11 | Benchmark trung thực (nợ review T17) | 1 | S1 | – | 4 | verified | task/phase2-sessions/T03 | pass (21✓, ruff sạch, results full+quick tái lập từng byte, không nới SLA, 0 khoá API) | – | 2026-12-03 | Không gọi Gemini thật |
 | T04 | WP1-12 | Nợ review T20/T21 + CI lint infra | 1 | S1 | – | 3 | running | task/phase2-sessions/T04 | pass có điều kiện (3261✓, infra 32✓, 0/300k dương tính giả); minor bảo mật: ValidationError lộ đuôi bí mật → đang sửa | – | 2026-12-03 | |
 | T05 | WP2-10 | Smoke full-stack tìm lỗi runtime → BUGS.md | 1 | S1 | – | 3 | running | task/phase2-sessions/T05 | – | – | 2026-12-03 | Chỉ tìm, không sửa |
@@ -46,3 +46,4 @@ Cột **Mốc** = session (S1..S6). Dòng T20/T30/T40/T50/T60 là khung session,
 | 2026-12-03 | /verify T03 PASS (test-runner): 21 test, tái lập results full+quick giống từng byte, ngưỡng SLA không nới, không lộ khoá |
 | 2026-12-03 | /verify T02 FAIL (1 major): ký tự điều khiển tab/LF/CR lọt safeOpenPath (WHATWG URL bỏ chúng → //evil). Các mục khác PASS: requestPermission 0 lần khi tải trang, không tràn ngang 1440/390. Gửi lại agent T02 sửa (test đỏ trước, 2 lớp: chặn control char + so origin sau resolve) |
 | 2026-12-03 | /verify T04 PASS (M1–M6 đối chiếu đúng, 0 dương tính giả/300k khoá). Phát hiện: pydantic input_value lộ đuôi bí mật trong log khởi động + Cyrillic lookalike lọt → gửi lại agent T04 sửa |
+| 2026-12-03 | T02 sửa open redirect @ 65bef6a (8 test đỏ trước → xanh, test chạy sw.js thật trong node:vm, biên độ dài contract). Verify lại PASS → /review-branch T02 (opus) |
