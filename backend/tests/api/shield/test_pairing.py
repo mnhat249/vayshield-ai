@@ -6,6 +6,7 @@ import re
 
 import fakeredis
 import httpx
+import pytest
 
 from app.core.clock import FakeClock
 from app.services.realtime.container import RealtimeServices
@@ -186,6 +187,30 @@ async def test_guardian_session_resolves_after_pairing(
     link_id, token = await pair_guardian(client, fake_clock)
     session = await services.pairing.resolve_session(token)
     assert session.link.link_id == link_id
+
+
+@pytest.mark.parametrize("value", ["0901234567", "+84901234567"])
+async def test_t04_m5_pairing_logs_never_contain_fallback_phone(
+    client: httpx.AsyncClient,
+    services: RealtimeServices,
+    fake_clock: FakeClock,
+    caplog: pytest.LogCaptureFixture,
+    value: str,
+) -> None:
+    """T04/M5: ghép đôi (kể cả request lỗi) không ghi SĐT dự phòng (0xxx / +84xxx) vào log."""
+    import logging
+
+    caplog.set_level(logging.DEBUG)
+    contact = {"channel": "SMS", "value": value}
+    await pair_guardian(client, fake_clock, fallback=contact)
+    bad = await client.post(
+        CONFIRM,
+        json={"pairing_code": "ZZZZZZ", "consent_accepted": True, "fallback_contact": contact},
+    )
+    assert bad.status_code in (404, 423)
+    assert value not in bad.text
+    text = "\n".join(r.getMessage() + " " + str(r.__dict__) for r in caplog.records)
+    assert "901234567" not in text
 
 
 async def test_t04_m5_concurrent_confirm_same_code_exactly_one_wins(
