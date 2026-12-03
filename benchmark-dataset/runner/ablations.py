@@ -145,8 +145,8 @@ def ablation2(samples: Sequence[dict[str, Any]]) -> list[Metric]:
             "Multimodal VayShield: ty le chan coached",
             opt(multi["coached_detect"], n_c),
             n_c,
-            Sla(">=", 0.93),
-            "muc tieu dac ta > 93%; " + note,
+            Sla(">", 0.93),
+            "muc tieu dac ta > 93% (SLA dung '>' dung nhu File 3 s6.2); " + note,
         ),
         m(
             "Text-only: coached co truc C7",
@@ -228,8 +228,18 @@ class MuleOutcome:
     total: int
 
 
+# Trường đáp án của nhãn: KHÔNG bao giờ được đưa vào Trạm 3 (chống "đọc nhãn" - review T03).
+LABEL_FIELDS = frozenset({"label", "axes", "coached", "expected_action"})
+
+
+def scenario_only(sample: dict[str, Any]) -> dict[str, Any]:
+    """Bản sao kịch bản chỉ còn dữ liệu đầu vào (lời khai + cảm biến), đã bỏ mọi trường đáp án."""
+    return {k: v for k, v in sample.items() if k not in LABEL_FIELDS}
+
+
 def station3_blocks(sample: dict[str, Any]) -> bool:
-    """Trạm 3 thật: ``classify_response`` (ontology T04) với đủ cảm biến; chặn = action != PASS."""
+    """Trạm 3 thật: ``classify_response`` (ontology T04) với đủ cảm biến; chặn = action != PASS.
+    ``run_mule_experiment`` chỉ đưa vào ``scenario_only(sample)`` nên hàm không thể đọc nhãn."""
     from app.core.schemas.common import OntologyAction
 
     action, _ = classify_sample(sample, multimodal=True)
@@ -265,8 +275,14 @@ async def run_mule_experiment(
     # Mỗi STK mới đi với 1 mẫu riêng biệt (KHÔNG nhân bản vòng lặp % len).
     scam_cases = [s for s in coercion_samples if s["label"] == "SCAM"][:n_accounts]
     routine_cases = [s for s in coercion_samples if s["label"] == "ROUTINE"][:n_accounts]
-    station = sum(1 for sample in scam_cases if station3(sample))
-    false_blocks = sum(1 for sample in routine_cases if station3(sample))
+    if scam_cases and len(scam_cases) < n_accounts:
+        # --quick: ít kịch bản SCAM hơn -> ghép 1-1, không để STK mồi nào thiếu kịch bản ca 1
+        n_accounts = len(scam_cases)
+        accounts = accounts[:n_accounts]
+        static = sum(a in static_blacklist for a in accounts)
+    # Chấm theo nhãn ở ĐÂY; Trạm 3 chỉ thấy kịch bản đã bỏ trường đáp án.
+    station = sum(1 for sample in scam_cases if station3(scenario_only(sample)))
+    false_blocks = sum(1 for sample in routine_cases if station3(scenario_only(sample)))
     flagged2 = 0
     for acct in accounts:
         now: datetime = clock.now() if hasattr(clock, "now") else datetime.now(UTC)
@@ -430,6 +446,7 @@ __all__ = [
     "ablation3",
     "live_ablation1",
     "run_mule_experiment",
+    "scenario_only",
     "sensor_only_flag",
     "station3_blocks",
 ]

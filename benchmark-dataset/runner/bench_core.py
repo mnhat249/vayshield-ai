@@ -73,7 +73,7 @@ def pick_quick(
 
 @dataclass(frozen=True, slots=True)
 class Sla:
-    """Mục tiêu SLA (File 3 §6.1). ``op`` in {'<', '<=', '>=', '=='}."""
+    """Mục tiêu SLA (File 3 §6.1). ``op`` in {'<', '<=', '>', '>=', '=='}."""
 
     op: str
     threshold: float
@@ -86,6 +86,8 @@ class Sla:
             return value < self.threshold
         if self.op == "<=":
             return value <= self.threshold
+        if self.op == ">":
+            return value > self.threshold
         if self.op == ">=":
             return value >= self.threshold
         if self.op == "==":

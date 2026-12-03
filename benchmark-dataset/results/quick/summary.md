@@ -39,7 +39,7 @@ Gemini trong lan chay: GIA (oracle) = 27 lan, THAT (mang) = 0 lan. Cot `Nguon`: 
 | Ablation1 | Baseline 'Pure LLM' lai phang - sai so tuong doi TB (%) | 40.2209 | 18 | 18 | 0 | - | INFO | mo-phong | MO PHONG tat dinh (khong phai LLM that); chi chay LLM that o che do LIVE |
 | Ablation1 | VayShield Neuro-Symbolic - sai so tuong doi TB (%) | 0.0054 | 18 | 18 | 0 | < 0.05 | PASS | oracle-gia | oracle fake + bo giai app.finance (ca tra gop nhieu ky, APR != null); n_ok=18, n_failed=0 (mau giai loi KHONG bi bo qua) |
 | Ablation2 | Text-only: ty le bo lot nan nhan bi mom loi (coached) | 0 | 1 | 1 | 0 | - | INFO | tat-dinh | tham chieu dac ta ~85% bo lot; cung classifier tat dinh; text-only = chi loi khai, multimodal = + AudioMode/MediaProjection/TimeSinceDisb |
-| Ablation2 | Multimodal VayShield: ty le chan coached | 1 | 1 | 1 | 0 | >= 0.93 | PASS | tat-dinh | muc tieu dac ta > 93%; cung classifier tat dinh; text-only = chi loi khai, multimodal = + AudioMode/MediaProjection/TimeSinceDisb |
+| Ablation2 | Multimodal VayShield: ty le chan coached | 1 | 1 | 1 | 0 | > 0.93 | PASS | tat-dinh | muc tieu dac ta > 93% (SLA dung '>' dung nhu File 3 s6.2); cung classifier tat dinh; text-only = chi loi khai, multimodal = + AudioMode/MediaProjection/TimeSinceDisb |
 | Ablation2 | Text-only: coached co truc C7 | 0 | 1 | 1 | 0 | - | INFO | tat-dinh | cung classifier tat dinh; text-only = chi loi khai, multimodal = + AudioMode/MediaProjection/TimeSinceDisb |
 | Ablation2 | Multimodal: coached co truc C7 | 0 | 1 | 1 | 0 | - | INFO | tat-dinh | cung classifier tat dinh; text-only = chi loi khai, multimodal = + AudioMode/MediaProjection/TimeSinceDisb |
 | Ablation2 | Text-only: Scam Recall (tat ca) | 1 | 15 | 15 | 0 | - | INFO | tat-dinh | cung classifier tat dinh; text-only = chi loi khai, multimodal = + AudioMode/MediaProjection/TimeSinceDisb |
@@ -47,10 +47,10 @@ Gemini trong lan chay: GIA (oracle) = 27 lan, THAT (mang) = 0 lan. Cot `Nguon`: 
 | Ablation2 | Baseline chi cam bien: Scam Recall | 1 | 15 | 15 | 0 | - | INFO | tat-dinh | DOI CHUNG RO RI NHAN: luat chi cam bien (audio != NORMAL hoac MediaProjection), khong doc loi khai; neu ~ multimodal thi ket qua multimodal chu yeu do cach dung du lieu tong hop |
 | Ablation2 | Baseline chi cam bien: chan coached | 1 | 1 | 1 | 0 | - | INFO | tat-dinh | DOI CHUNG RO RI NHAN: luat chi cam bien (audio != NORMAL hoac MediaProjection), khong doc loi khai; neu ~ multimodal thi ket qua multimodal chu yeu do cach dung du lieu tong hop |
 | Ablation2 | Baseline chi cam bien: Routine FPR | 0 | 15 | 15 | 0 | - | INFO | tat-dinh | DOI CHUNG RO RI NHAN: luat chi cam bien (audio != NORMAL hoac MediaProjection), khong doc loi khai; neu ~ multimodal thi ket qua multimodal chu yeu do cach dung du lieu tong hop |
-| Ablation3 | Static blacklist: bat duoc / 20 | 0 | 20 | 20 | 0 | - | INFO | tat-dinh | MINH HOA theo thiet ke (STK moi tao khong the co trong blacklist tinh), khong phai phep do |
+| Ablation3 | Static blacklist: bat duoc / 15 | 0 | 15 | 15 | 0 | - | INFO | tat-dinh | MINH HOA theo thiet ke (STK moi tao khong the co trong blacklist tinh), khong phai phep do |
 | Ablation3 | VayShield Tram 3: ty le chan ngay ca 1 (SCAM theo nhan) | 1 | 15 | 15 | 0 | == 1 | PASS | tat-dinh | 15/15 kich ban SCAM bi chan; classify_response that; cung classifier + cung du lieu voi VS-Coercion-120 nen KHONG doc lap voi Scam Recall; 20 STK moi (tuoi 0h) la TONG HOP |
 | Ablation3 | VayShield Tram 3: ty le chan nham ROUTINE (doi chung am) | 0 | 15 | 15 | 0 | <= 0.033 | PASS | tat-dinh | 0/15 giao dich hop le bi chan nham; nguong = Routine FPR File 3 s6.1; cung classifier + cung du lieu voi VS-Coercion-120 nen KHONG doc lap voi Scam Recall; 20 STK moi (tuoi 0h) la TONG HOP |
-| Ablation3 | VayShield Mule Graph: STK dat quorum o ca thu 2 / 20 | 20 | 20 | 20 | 0 | >= 20 | PASS | tat-dinh | 2 thiet bi doc lap -> QUORUM_REACHED (S2-EC27); kiem logic quorum MuleGraphService tren InMemoryRepository, STK tong hop |
+| Ablation3 | VayShield Mule Graph: STK dat quorum o ca thu 2 / 15 | 15 | 15 | 15 | 0 | >= 15 | PASS | tat-dinh | 2 thiet bi doc lap -> QUORUM_REACHED (S2-EC27); kiem logic quorum MuleGraphService tren InMemoryRepository, STK tong hop |
 
 ## Cho CHUA dat SLA / chua do duoc
 
@@ -60,11 +60,11 @@ Gemini trong lan chay: GIA (oracle) = 27 lan, THAT (mang) = 0 lan. Cot `Nguon`: 
 
 - Oracle: moi dong `oracle-gia` chi kiem ha tang + bo giai tat dinh; nhan dau vao chinh la dap an.
 - Ablation 2 / VS-Coercion-120: trong du lieu tong hop, tin hieu cam bien gan nhu tach hoan toan SCAM/ROUTINE (xem dong 'Baseline chi cam bien'), nen ty le multimodal cao KHONG chung minh kha nang hieu loi khai.
-- Ablation 3: 'Static blacklist 0/20' dung theo thiet ke (STK moi tao); dong Tram 3 dung cung classifier/du lieu voi VS-Coercion-120 nen khong phai bang chung doc lap.
 - Spoof Recall do tren mau mao danh do runner tu soan, khong lay tu anh VS-Contract-80.
 - Voice chi do tren transcript (chua co audio/STT, chua co on 80 dB).
-- Injection 10/10 tren bo nay nhung scanner T19 da chinh sau khi thay loi tren chinh bo nay; tap giu rieng that (backend/tests/ai_pipeline/extraction/test_prompts_injection_heldout2.py) chi dat recall 29/40 = 72,5% (FPR 0/47) -> KHONG trinh bay 'chong injection 100%'.
 - Luat ontology (R06) va bo chuan hoa voice (T19) cung duoc chinh sau khi thay FAIL tren chinh bo nay; Coercion/Voice khong co tap held-out -> rui ro khop qua muc (overfit).
+- Ablation 3: 'Static blacklist 0/15' dung theo thiet ke (STK moi tao); dong Tram 3 dung cung classifier/du lieu voi VS-Coercion-120 nen khong phai bang chung doc lap.
+- Injection 3/3 tren bo nay (lan chay nay), nhung scanner T19 da chinh sau khi thay loi tren chinh bo nay; tap giu rieng theo test backend/tests/ai_pipeline/extraction/test_prompts_injection_heldout2.py (chay ngoai runner, do 2026-12-03): recall 29/40 = 72,5%, FPR 0/47 - KHONG phai so cua runner -> KHONG trinh bay 'chong injection 100%'.
 
 ## Tai lap
 

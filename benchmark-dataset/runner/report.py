@@ -41,21 +41,52 @@ SOURCE_LEGEND = (
     "baseline mo phong bang cong thuc. `n` gom ca mau loi; `n_ok` = mau cho ra ket qua; `n_loi` = mau "
     "giai/goi loi (metric co SLA ma `n_loi > 0` luon FAIL)."
 )
-LIMITATIONS = (
+# Số đo NGOÀI runner (test backend, chạy tay ngày ghi dưới đây) - không phải số của lần chạy này.
+HELDOUT_INJECTION_NOTE = (
+    "theo test backend/tests/ai_pipeline/extraction/test_prompts_injection_heldout2.py (chay ngoai "
+    "runner, do 2026-12-03): recall 29/40 = 72,5%, FPR 0/47 - KHONG phai so cua runner"
+)
+STATIC_LIMITATIONS = (
     "Oracle: moi dong `oracle-gia` chi kiem ha tang + bo giai tat dinh; nhan dau vao chinh la dap an.",
     "Ablation 2 / VS-Coercion-120: trong du lieu tong hop, tin hieu cam bien gan nhu tach hoan toan "
     "SCAM/ROUTINE (xem dong 'Baseline chi cam bien'), nen ty le multimodal cao KHONG chung minh kha "
     "nang hieu loi khai.",
-    "Ablation 3: 'Static blacklist 0/20' dung theo thiet ke (STK moi tao); dong Tram 3 dung cung "
-    "classifier/du lieu voi VS-Coercion-120 nen khong phai bang chung doc lap.",
     "Spoof Recall do tren mau mao danh do runner tu soan, khong lay tu anh VS-Contract-80.",
     "Voice chi do tren transcript (chua co audio/STT, chua co on 80 dB).",
-    "Injection 10/10 tren bo nay nhung scanner T19 da chinh sau khi thay loi tren chinh bo nay; tap "
-    "giu rieng that (backend/tests/ai_pipeline/extraction/test_prompts_injection_heldout2.py) chi dat "
-    "recall 29/40 = 72,5% (FPR 0/47) -> KHONG trinh bay 'chong injection 100%'.",
     "Luat ontology (R06) va bo chuan hoa voice (T19) cung duoc chinh sau khi thay FAIL tren chinh bo "
     "nay; Coercion/Voice khong co tap held-out -> rui ro khop qua muc (overfit).",
 )
+
+
+def _find(metrics: Sequence[Metric], dataset: str, name_part: str) -> Metric | None:
+    return next((m for m in metrics if m.dataset == dataset and name_part in m.name), None)
+
+
+def _count(m: Metric) -> str:
+    """'k/n' từ metric tỷ lệ/đếm của CHÍNH lần chạy (không gắn cứng số)."""
+    if m.value is None:
+        return f"n/a (n={m.n})"
+    k = round(m.value * m.n_ok) if m.unit == "ratio" else round(m.value)
+    return f"{k}/{m.n}"
+
+
+def limitations(metrics: Sequence[Metric]) -> list[str]:
+    """Mục 'giới hạn đo lường': câu có số liệu được sinh từ metric của lần chạy hiện tại."""
+    out = list(STATIC_LIMITATIONS)
+    static = _find(metrics, "Ablation3", "Static blacklist")
+    if static is not None:
+        out.append(
+            f"Ablation 3: 'Static blacklist {_count(static)}' dung theo thiet ke (STK moi tao); dong "
+            "Tram 3 dung cung classifier/du lieu voi VS-Coercion-120 nen khong phai bang chung doc lap."
+        )
+    inj = _find(metrics, "VS-Contract-80", "Injection Robustness Rate")
+    if inj is not None:
+        out.append(
+            f"Injection {_count(inj)} tren bo nay (lan chay nay), nhung scanner T19 da chinh sau khi "
+            f"thay loi tren chinh bo nay; tap giu rieng {HELDOUT_INJECTION_NOTE} -> KHONG trinh bay "
+            "'chong injection 100%'."
+        )
+    return out
 
 
 def _n_ok_text(m: Metric) -> str:
@@ -214,7 +245,7 @@ def render_summary(
     for m in nm:
         out.append(f"- NOT_MEASURED {m.dataset} / {m.name}: {m.note}")
     out += ["", "## Gioi han do luong (doc truoc khi dua so len slide)", ""]
-    out += [f"- {x}" for x in LIMITATIONS]
+    out += [f"- {x}" for x in limitations(metrics)]
     out += [
         "",
         "## Tai lap",
