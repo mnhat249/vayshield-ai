@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { toast } from "sonner";
 import {
   ApiClientError,
   quickCalculateLoan,
@@ -9,7 +10,7 @@ import {
   streamSampleAudit,
   type BorrowerAuthOptions,
 } from "@/lib/api-client";
-import { sanitizeContractImages } from "@/lib/image-sanitizer";
+import { sanitizeContractImages, type SanitizeNotice } from "@/lib/image-sanitizer";
 import { friendlyErrorMessage } from "@/lib/microcopy";
 import type {
   AuditErrorEvent,
@@ -22,6 +23,18 @@ import type {
   RecalculateRequest,
   VerdictSummary,
 } from "@/lib/sse-types";
+
+/** Thông báo đời thường cho người vay khi ảnh được xử lý đặc biệt (File 5 §3.2). */
+const SANITIZE_NOTICE_COPY: Record<SanitizeNotice, string> = {
+  long_scroll_split: "Ảnh chụp cuộn dài đã được tự chia thành nhiều trang để trợ lý đọc rõ chữ.",
+  long_scroll_unreadable:
+    "Ảnh rất dài nên chữ có thể nhỏ — nếu kết quả thiếu số, hãy chụp thành 2–4 ảnh riêng.",
+  heic_failed: "Không mở được ảnh iPhone (HEIC) này — hãy chụp màn hình ảnh đó rồi gửi lại.",
+};
+
+function notifySanitize(notice: SanitizeNotice) {
+  toast.info(SANITIZE_NOTICE_COPY[notice], { id: `sanitize-${notice}` });
+}
 
 export type AuditPhaseStatus = "idle" | "sanitizing" | "streaming" | "done" | "error";
 
@@ -97,7 +110,7 @@ export function useSseContractAudit(auth: BorrowerAuthOptions) {
       });
 
       try {
-        const sanitizedFiles = await sanitizeContractImages(rawFiles);
+        const sanitizedFiles = await sanitizeContractImages(rawFiles, notifySanitize);
         if (controller.signal.aborted) return;
 
         setState((prev) => ({ ...prev, status: "streaming" }));

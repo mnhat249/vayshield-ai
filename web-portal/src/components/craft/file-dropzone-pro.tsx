@@ -12,6 +12,7 @@ import {
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { imageFilesFromClipboard } from "@/lib/image-pipeline";
 import { cn } from "@/lib/utils";
 
 interface FileDropzoneProProps {
@@ -45,6 +46,20 @@ export function FileDropzonePro({
     },
     [files, maxFiles, onFilesChange]
   );
+
+  // EC-UX18: dán ảnh (Ctrl+V / Cmd+V) ở bất kỳ đâu trên trang; dán chữ vào ô nhập vẫn bình thường.
+  useEffect(() => {
+    if (disabled) return;
+    const onPaste = (event: ClipboardEvent) => {
+      const pasted = imageFilesFromClipboard(event.clipboardData);
+      if (pasted.length === 0) return;
+      event.preventDefault();
+      appendFiles(pasted);
+      toast.success(`Đã dán ${pasted.length} ảnh từ bộ nhớ tạm.`);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [appendFiles, disabled]);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     disabled: disabled || files.length >= maxFiles,

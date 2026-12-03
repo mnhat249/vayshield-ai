@@ -9,7 +9,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.LinearProgressIndicator
+import kotlinx.coroutines.launch
+import okhttp3.sse.EventSource
+import vn.vayshield.data.vault.network.AuditStreamParser
+import vn.vayshield.data.vault.network.VayShieldApiClient
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -26,6 +33,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Report
 import androidx.compose.material.icons.filled.Shield
@@ -59,6 +67,8 @@ import vn.vayshield.core.hsm.CashFlowRecalculator
  * - Dùng `ActivityResultContracts.PickMultipleVisualMedia(4)` (EC-UX17, không cần quyền kho ảnh).
  * - Hỗ trợ `imePadding()` chống bàn phím che nút Tính lại (EC-UX10).
  * - Phân biệt cảnh báo bằng cả hình khối icon + chữ đậm AAA (EC-UX07).
+ * - Có [apiClient]: gửi ảnh qua SSE 5 pha, sửa số → `POST /audits/{audit_id}/recalculate`;
+ *   mất mạng / lỗi máy chủ → tự hạ cấp về `CashFlowRecalculator` offline (File 2 §3.1 Tầng 4).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -67,6 +77,7 @@ fun ContractAuditScreen(
     dailyWageVnd: Long = CashFlowRecalculator.DEFAULT_DAILY_WAGE_VND,
     onArmShieldRequested: () -> Unit = {},
     modifier: Modifier = Modifier,
+    apiClient: VayShieldApiClient? = null,
 ) {
     val context = LocalContext.current
     var pickedUris by remember(sharedImages) { mutableStateOf(sharedImages) }
@@ -76,7 +87,17 @@ fun ContractAuditScreen(
     var repayText by remember { mutableStateOf("") }
     var daysText by remember { mutableStateOf("30") }
     var upfrontText by remember { mutableStateOf("") }
-    var result by remember { mutableStateOf<CashFlowRecalculator.RecalculationResult?>(null) }
+    var shown by remember { mutableStateOf<ShownVerdict?>(null) }
+
+    // Phiên soi trên máy chủ: có audit_id thì "Tính lại" gọi /recalculate (0 LLM, < 15ms).
+    var auditId by remember { mutableStateOf<String?>(null) }
+    var streaming by remember { mutableStateOf(false) }
+    var phaseText by remember { mutableStateOf<String?>(null) }
+    var serverNotice by remember { mutableStateOf<String?>(null) }
+    var recalculating by remember { mutableStateOf(false) }
+    var eventSource by remember { mutableStateOf<EventSource?>(null) }
+    val scope = rememberCoroutineScope()
+    DisposableEffect(Unit) { onDispose { eventSource?.cancel() } }
 
     var showStopDialog by remember { mutableStateOf(false) }
     var dialFailed by remember { mutableStateOf(false) }
@@ -158,6 +179,111 @@ fun ContractAuditScreen(
             )
         }
 
+        if (apiClient != null && pickedUris.isNotEmpty()) {
+            Button(
+                onClick = {
+                    eventSource?.cancel()
+                    streaming = true
+                    serverNotice = null
+                    phaseText = "Đang nén ảnh trên máy…"
+                    auditId = null
+                    scope.launch {
+                        val images = ContractImageEncoder.encode(context, pickedUris)
+                        if (images.isEmpty()) {
+                            streaming = false
+                            phaseText = null
+                            serverNotice = AuditStreamParser.DEFAULT_ERROR_VI
+                            showManualCalculator = true
+                            return@launch
+                        }
+                        phaseText = "Đang gửi ${images.size} ảnh cho trợ lý…"
+                        eventSource = apiClient.streamContractAudit(
+                            images = images,
+                            captureSource = if (sharedImages.isNotEmpty()) "SHARE_INTENT" else "GALLERY",
+                            listener = object : VayShieldApiClient.ContractStreamListener {
+                                override fun onEvent(eventName: String, payloadJson: String) {
+                                    val update = AuditStreamParser.parseEvent(eventName, payloadJson)
+                                    scope.launch {
+                                        when (update) {
+                                            is AuditStreamParser.Update.Sanitized -> {
+                                                auditId = update.auditId
+                                                phaseText = if (update.blurOk) {
+                                                    "Ảnh rõ — đang tìm mã QR chuyển khoản…"
+                                                } else {
+                                                    "Ảnh hơi mờ — trợ lý vẫn cố đọc…"
+                                                }
+                                            }
+                                            is AuditStreamParser.Update.Phase ->
+                                                phaseText = "Đang đọc các con số trong hợp đồng…"
+                                            is AuditStreamParser.Update.FieldsExtracted -> {
+                                                phaseText = "Đang tính lãi suất thật…"
+                                                update.netDisbursedVnd?.let { netText = it.toString() }
+                                                update.upfrontFeeVnd?.takeIf { it > 0L }?.let { upfrontText = it.toString() }
+                                            }
+                                            is AuditStreamParser.Update.VerdictReady -> {
+                                                shown = ShownVerdict.fromServer(update.verdict)
+                                                phaseText = "Đang giải thích điều luật…"
+                                            }
+                                            is AuditStreamParser.Update.Explained -> {
+                                                shown = shown?.copy(
+                                                    headlineVi = update.headlineVi.ifBlank { shown?.headlineVi.orEmpty() },
+                                                    ttsScript = update.ttsVoiceScript.ifBlank { shown?.ttsScript.orEmpty() },
+                                                )
+                                            }
+                                            is AuditStreamParser.Update.Failed -> {
+                                                serverNotice = update.messageVi
+                                                showManualCalculator = true
+                                            }
+                                            AuditStreamParser.Update.Ignored -> Unit
+                                        }
+                                    }
+                                }
+
+                                override fun onClosed() {
+                                    scope.launch {
+                                        streaming = false
+                                        phaseText = null
+                                    }
+                                }
+
+                                override fun onFailure(messageVi: String) {
+                                    scope.launch {
+                                        streaming = false
+                                        phaseText = null
+                                        serverNotice = "Mất kết nối máy chủ — hãy tự nhập 3 con số để tính ngay trên máy."
+                                        showManualCalculator = true
+                                    }
+                                }
+                            },
+                        )
+                    }
+                },
+                enabled = !streaming,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+            ) {
+                Icon(Icons.Filled.DocumentScanner, contentDescription = null)
+                Spacer(Modifier.padding(horizontal = 4.dp))
+                Text("Nhờ trợ lý soi ${pickedUris.size} ảnh này", fontWeight = FontWeight.Bold)
+            }
+        }
+
+        phaseText?.let { text ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(text, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
+        serverNotice?.let { text ->
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF92400E),
+            )
+        }
+
         if (showManualCalculator || pickedUris.isNotEmpty()) {
             Card(
                 modifier = Modifier
@@ -214,28 +340,67 @@ fun ContractAuditScreen(
                     )
                     Button(
                         onClick = {
-                            result = CashFlowRecalculator.calculateSimpleLoan(
-                                netDisbursedVnd = netText.toLongOrNull() ?: 0L,
-                                totalRepaymentVnd = repayText.toLongOrNull() ?: 0L,
-                                tenureDays = daysText.toIntOrNull() ?: 0,
-                                upfrontFeeVnd = upfrontText.toLongOrNull() ?: 0L,
-                                dailyWageVnd = dailyWageVnd,
+                            val net = netText.toLongOrNull() ?: 0L
+                            val repay = repayText.toLongOrNull() ?: 0L
+                            val days = daysText.toIntOrNull() ?: 0
+                            val upfront = upfrontText.toLongOrNull() ?: 0L
+                            val local = ShownVerdict.fromLocal(
+                                CashFlowRecalculator.calculateSimpleLoan(
+                                    netDisbursedVnd = net,
+                                    totalRepaymentVnd = repay,
+                                    tenureDays = days,
+                                    upfrontFeeVnd = upfront,
+                                    dailyWageVnd = dailyWageVnd,
+                                ),
                             )
+                            val id = auditId
+                            if (apiClient == null || id == null) {
+                                shown = local
+                            } else {
+                                recalculating = true
+                                scope.launch {
+                                    val server = apiClient.recalculateAudit(
+                                        id,
+                                        AuditStreamParser.buildRecalculateBody(
+                                            netDisbursedVnd = net,
+                                            totalRepaymentVnd = repay,
+                                            tenureDays = days,
+                                            upfrontFeeVnd = upfront,
+                                            editedFields = listOf(
+                                                "net_disbursed_vnd",
+                                                "total_repayment_vnd",
+                                                "tenure_days",
+                                                "upfront_fee_amount_vnd",
+                                            ),
+                                        ),
+                                    )
+                                    shown = server?.let { ShownVerdict.fromServer(it) } ?: local
+                                    serverNotice = if (server == null) {
+                                        "Không gọi được máy chủ — đây là kết quả tính ngay trên máy."
+                                    } else {
+                                        null
+                                    }
+                                    recalculating = false
+                                }
+                            }
                         },
+                        enabled = !recalculating,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(54.dp),
                     ) {
-                        Text("Tính lãi suất thật ngay (<2ms)", fontWeight = FontWeight.Bold)
+                        Text(
+                            if (recalculating) "Đang tính lại…" else "Tính lãi suất thật ngay (<2ms)",
+                            fontWeight = FontWeight.Bold,
+                        )
                     }
                 }
             }
         }
 
-        result?.let { r ->
-            val isRed = r.verdictCode == CashFlowRecalculator.OfflineVerdictCode.V_RED_ADVANCE_FEE ||
-                r.verdictCode == CashFlowRecalculator.OfflineVerdictCode.V_RED_CRIMINAL_USURY
-            val isGreen = r.verdictCode == CashFlowRecalculator.OfflineVerdictCode.V_GREEN_TRANSPARENT
+        shown?.let { r ->
+            val isRed = r.color == VerdictColor.RED
+            val isGreen = r.color == VerdictColor.GREEN
             val bg = when {
                 isRed -> Color(0xFFFEF2F2)
                 isGreen -> Color(0xFFECFDF5)
@@ -281,15 +446,14 @@ fun ContractAuditScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
                     )
-                    Text(
-                        text = "Tiền lãi & phí tương đương: ${"%.1f".format(r.lostWorkdays)} ngày công lao động",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    val verdictColor = when {
-                        isRed -> VerdictColor.RED
-                        isGreen -> VerdictColor.GREEN
-                        else -> VerdictColor.YELLOW
+                    r.lostWorkdays?.takeIf { it > 0.0 }?.let { days ->
+                        Text(
+                            text = "Tiền lãi & phí tương đương: ${"%.1f".format(days)} ngày công lao động",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
                     }
+                    ListenVerdictButton(script = r.ttsScript)
+                    val verdictColor = r.color
                     if (isGreen) {
                         Text(
                             text = GREEN_INSURANCE_REMINDER,
@@ -339,6 +503,14 @@ fun ContractAuditScreen(
                             fontWeight = FontWeight.Bold,
                             color = fg,
                         )
+                    }
+                    if (!isGreen && !r.isInfiniteAdvanceFee) {
+                        spiralFor(
+                            netDisbursedVnd = netText.toLongOrNull() ?: 0L,
+                            totalRepaymentVnd = repayText.toLongOrNull() ?: 0L,
+                            upfrontFeeVnd = upfrontText.toLongOrNull() ?: 0L,
+                            tenureDays = daysText.toIntOrNull() ?: 0,
+                        )?.let { DebtSpiralCard(spiral = it, tint = fg) }
                     }
                     if (showStopDialog) {
                         AlertDialog(
