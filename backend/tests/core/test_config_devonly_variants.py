@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import secrets
+import string
 
 import pytest
 from pydantic import SecretStr, ValidationError
@@ -27,7 +28,30 @@ VARIANTS = [
     "0" * 64,
     base64.b64encode(b"\x00" * 32).decode(),
     ("00" * 32),
+    "dev​-only-key-0123456789",  # zero-width chèn giữa
+    "d​e‍v-only-key-0123456789",
+    "dev-ónly-key-0123456789",  # dấu
+    "ChangeMeNow2026",
+    "Please_ReplaceMe_123",
+    "my-LocalDev-key-0123456789",
+    "SampleKey-abc",
+    "placeholder-0123456789abcdef",
 ]
+
+NATURAL_WORDS = [  # từ tự nhiên KHÔNG phải marker: không được chặn (backend phải khởi động)
+    "replacement-code-for-judges-2026",
+    "LocalDeviceToken-abc",
+    "DownSampleKeyframes",
+    "MyLocalDevelopersKeyHolder",
+    "samplekeyboard-9f3a",
+    "changemember-2026-judges",
+    "placeholders-are-fine-xyz",
+]
+
+
+@pytest.mark.parametrize("value", NATURAL_WORDS)
+def test_ec_ops_natural_words_not_flagged(value: str) -> None:
+    assert not _looks_dev_only(SecretStr(value))
 
 
 @pytest.mark.parametrize("value", VARIANTS)
@@ -41,6 +65,9 @@ def test_ec_ops_no_false_positive_on_random_keys() -> None:
         assert not _looks_dev_only(SecretStr(secrets.token_urlsafe(32)))
         assert not _looks_dev_only(SecretStr(base64.b64encode(secrets.token_bytes(32)).decode()))
         assert not _looks_dev_only(SecretStr(secrets.token_hex(32)))
+        assert not _looks_dev_only(
+            SecretStr("".join(secrets.choice(string.ascii_letters) for _ in range(40)))
+        )
 
 
 def test_ec_ops_error_names_variable_not_value() -> None:

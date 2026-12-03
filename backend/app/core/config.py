@@ -7,16 +7,14 @@ Giá trị mặc định chỉ dành cho môi trường local/test; ``APP_ENV=pr
 
 from __future__ import annotations
 
-import base64
-import binascii
-import unicodedata
-from collections.abc import Callable
 from enum import StrEnum
 from functools import lru_cache
 from typing import Annotated, Any
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from app.core.devonly_rules import DEV_ONLY_MARKERS, GUARDED_ENV_NAMES, looks_dev_only
 
 CsvList = Annotated[list[str], NoDecode]
 CsvSecretList = Annotated[list[SecretStr], NoDecode]  # repr không lộ key
@@ -29,115 +27,12 @@ class AppEnv(StrEnum):
     PRODUCTION = "production"
 
 
-_DEV_ONLY_MARKERS = (
-    "dev-only",
-    "change-me",
-    "changeme",
-    "replace-me",
-    "placeholder",
-    "example.invalid",
-    "dummy-secret",
-    "local-dev",
-    "sample-key",
-    "not-for-prod",
-)
-
-
-_MAX_DECODE_DEPTH = 4
-
-
-_CONFUSABLES = str.maketrans(
-    {
-        "\u0430": "a",
-        "\u0435": "e",
-        "\u043e": "o",
-        "\u0440": "p",
-        "\u0441": "c",
-        "\u0443": "y",
-        "\u0445": "x",
-        "\u0456": "i",
-        "\u0458": "j",
-        "\u0455": "s",
-        "\u0501": "d",
-        "\u04bb": "h",
-        "\u051d": "w",
-        "\u043a": "k",
-        "\u0442": "t",
-        "\u043c": "m",
-        "\u0475": "v",
-        "\u0261": "g",
-        "\u03bd": "v",
-        "\u03bf": "o",
-        "\u03c1": "p",
-        "\u03b5": "e",
-        "\u03b1": "a",
-        "\u03b9": "i",
-        "\u03ba": "k",
-        "\u03c4": "t",
-        "\u03c5": "u",
-        "\u03c7": "x",
-        "\u03b7": "n",
-        "\u03bc": "u",
-    }
-)  # Cyrillic/Greek trông giống Latin (giữ đồng bộ với infra/scripts/preflight.py)
-
-
-def _fold(text: str) -> str:
-    """NFKC (fullwidth/lookalike → ASCII), lower, bỏ mọi ký tự không phải chữ/số."""
-    folded = unicodedata.normalize("NFKC", text).casefold().translate(_CONFUSABLES)
-    return "".join(ch for ch in folded if ch.isalnum())
-
-
-_FOLDED_MARKERS = tuple(_fold(m) for m in _DEV_ONLY_MARKERS)
-
-
-def _decoded_variants(data: bytes) -> list[bytes]:
-    out: list[bytes] = []
-    text = data.decode("ascii", "ignore").strip()
-    padded = text + "=" * (-len(text) % 4)
-    attempts: tuple[Callable[[], bytes], ...] = (
-        lambda: base64.b64decode(padded),
-        lambda: base64.urlsafe_b64decode(padded),
-        lambda: bytes.fromhex(text),
-    )
-    for attempt in attempts:
-        try:
-            decoded = attempt()
-        except (binascii.Error, ValueError):
-            continue
-        if decoded and decoded != data:
-            out.append(decoded)
-    return out
-
-
-def _is_repeated(data: bytes, *, decoded: bool) -> bool:
-    """Chuỗi chữ >=16 ký tự lặp 1 ký tự; với dạng đã giải mã chỉ coi toàn-0 là mẫu
-    (seed lặp byte khác 0 vẫn dùng được trong test fixture)."""
-    if len(data) < 16 or len(set(data)) != 1:
-        return False
-    return not decoded or data[0] == 0
+_DEV_ONLY_MARKERS = DEV_ONLY_MARKERS
 
 
 def _looks_dev_only(secret: SecretStr | None) -> bool:
-    """True nếu giá trị (hoặc dạng base64/hex lồng nhau của nó) chứa marker dev-only/mẫu,
-    hoặc là chuỗi >=16 ký tự/byte chỉ lặp 1 ký tự (vd toàn ``0``, toàn ``a``)."""
-    if secret is None:
-        return False
-    raw = unicodedata.normalize("NFKC", secret.get_secret_value()).strip()
-    frontier: list[bytes] = [raw.encode("utf-8", "ignore")]
-    for depth in range(_MAX_DECODE_DEPTH):
-        nxt: list[bytes] = []
-        for item in frontier:
-            if _is_repeated(item, decoded=depth > 0):
-                return True
-            folded = _fold(item.decode("utf-8", "ignore"))
-            if any(marker in folded for marker in _FOLDED_MARKERS):
-                return True
-            nxt.extend(_decoded_variants(item))
-        frontier = nxt
-        if not frontier:
-            break
-    return False
+    """True nếu bí mật khớp luật dev-only/mẫu dùng chung (``devonly_rules``)."""
+    return secret is not None and looks_dev_only(secret.get_secret_value())
 
 
 def _split_csv(value: Any) -> Any:
@@ -284,23 +179,7 @@ class Settings(BaseSettings):
         Production/staging: từ chối bí mật dev-only (vd khóa mẫu của docker-compose local)."""
         if self.app_env in (AppEnv.PRODUCTION, AppEnv.STAGING):
             dev_only = [
-                name
-                for name, value in {
-                    "KMS_MASTER_KEK": self.kms_master_kek,
-                    "KMS_MASTER_KEK_PREV": self.kms_master_kek_prev,
-                    "PEPPER_B2B_PHONE": self.pepper_b2b_phone,
-                    "PEPPER_B2B_PHONE_PREV": self.pepper_b2b_phone_prev,
-                    "PEPPER_MULE_ACCOUNT": self.pepper_mule_account,
-                    "PEPPER_MULE_ACCOUNT_PREV": self.pepper_mule_account_prev,
-                    "ED25519_POLICY_PRIVATE_KEY": self.ed25519_policy_private_key,
-                    "JWT_OPS_SECRET": self.jwt_ops_secret,
-                    "SANDBOX_VIP_CODE": self.sandbox_vip_code,
-                    "JUDGE_OPS_QUICK_LOGIN_CODE": self.judge_ops_quick_login_code,
-                    "VAPID_PRIVATE_KEY": self.vapid_private_key,
-                    "SMS_API_KEY": self.sms_api_key,
-                    "EMAIL_API_KEY": self.email_api_key,
-                }.items()
-                if _looks_dev_only(value)
+                name for name in GUARDED_ENV_NAMES if _looks_dev_only(getattr(self, name.lower()))
             ]
             if dev_only:
                 raise ValueError(
