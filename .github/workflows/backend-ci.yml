@@ -3,9 +3,9 @@ name: backend-ci
 on:
   push:
     branches: [main]
-    paths: ["backend/**", "contracts/**", "infra/**", "loadtest/**", "benchmark-dataset/**", "docker-compose.yml", ".github/workflows/backend-ci.yml"]
+    paths: ["backend/**", "contracts/**", "web-portal/public/openapi.yaml", "infra/**", "loadtest/**", "benchmark-dataset/**", "docker-compose.yml", ".github/workflows/backend-ci.yml"]
   pull_request:
-    paths: ["backend/**", "contracts/**", "infra/**", "loadtest/**", "benchmark-dataset/**", "docker-compose.yml", ".github/workflows/backend-ci.yml"]
+    paths: ["backend/**", "contracts/**", "web-portal/public/openapi.yaml", "infra/**", "loadtest/**", "benchmark-dataset/**", "docker-compose.yml", ".github/workflows/backend-ci.yml"]
 
 permissions:
   contents: read
@@ -99,6 +99,10 @@ jobs:
 
       - name: Contract khớp code (SSE/WS sinh từ core)
         run: uv run python -m app.core.contract_export --check
+
+      - name: web-portal/public/openapi.yaml khớp contracts (chạy npm run sync:openapi nếu lệch)
+        working-directory: .
+        run: cmp contracts/openapi.yaml web-portal/public/openapi.yaml
 
       - name: Ruff lint
         run: uv run ruff check .

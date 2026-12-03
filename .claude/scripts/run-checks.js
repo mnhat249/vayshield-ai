@@ -21,7 +21,7 @@ const pkg = (dir) => {
 // Android: ưu tiên gradlew(.bat); không có thì dùng `gradle` trên PATH; không có cả hai → null (SKIPPED).
 const onPath = (bin) => spawnSync(isWin ? "where" : "which", [bin], { stdio: "ignore", shell: isWin }).status === 0;
 const androidCmd = () => {
-  if (has("android-app/gradlew") || has("android-app/gradlew.bat")) return isWin ? "gradlew.bat" : "./gradlew";
+  if (isWin ? has("android-app/gradlew.bat") : has("android-app/gradlew")) return isWin ? "gradlew.bat" : "./gradlew";
   if (onPath("gradle")) return "gradle";
   return null;
 };
