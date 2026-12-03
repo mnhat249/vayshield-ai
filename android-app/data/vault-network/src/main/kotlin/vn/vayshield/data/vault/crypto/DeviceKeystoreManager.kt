@@ -111,9 +111,9 @@ class DeviceKeystoreManager(context: Context) {
         )
             .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
             .setDigests(KeyProperties.DIGEST_SHA256)
-            .setUserAuthenticationRequired(false) // EC-DB04
+            .setUserAuthenticationRequired(KeystoreKeyPolicy.USER_AUTHENTICATION_REQUIRED) // EC-DB04
             .build()
-        kpg.initialize(spec)
+        kpg.initialize(spec) // java.security.KeyPairGenerator: initialize(AlgorithmParameterSpec) là API đúng
         kpg.generateKeyPair()
     }
 
@@ -129,9 +129,9 @@ class DeviceKeystoreManager(context: Context) {
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
-            .setUserAuthenticationRequired(false) // EC-DB04
+            .setUserAuthenticationRequired(KeystoreKeyPolicy.USER_AUTHENTICATION_REQUIRED) // EC-DB04
             .build()
-        kg.initialize(spec)
+        kg.init(spec) // javax.crypto.KeyGenerator chỉ có init(...); KeyPairGenerator mới dùng initialize(...)
         return kg.generateKey()
     }
 
