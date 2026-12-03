@@ -42,7 +42,7 @@ class ContractShareAuditActivity : ComponentActivity() {
                             ContractAuditActions.armShield(this@ContractShareAuditActivity)
                             Toast.makeText(
                                 this@ContractShareAuditActivity,
-                                "Đã bật Khiên 24h",
+                                "Đang bật Khiên 24h…",
                                 Toast.LENGTH_SHORT,
                             ).show()
                         },
