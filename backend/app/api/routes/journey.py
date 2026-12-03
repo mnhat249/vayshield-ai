@@ -67,8 +67,7 @@ _SAMPLES: Final[dict[str, _BuiltInSample]] = {
             tone="red",
             title_vi="App vay nhanh cắt phế trước 3,5 triệu",
             subtitle_vi=(
-                "Vay danh nghĩa 10 triệu, thực nhận 6,5 triệu, "
-                "phải trả 10,8 triệu sau 14 ngày."
+                "Vay danh nghĩa 10 triệu, thực nhận 6,5 triệu, phải trả 10,8 triệu sau 14 ngày."
             ),
             highlight_metric_vi="Lãi thật > 1.700%/năm",
             claimed_lender="VayNhanh 24/7 Pro",
@@ -98,8 +97,7 @@ _SAMPLES: Final[dict[str, _BuiltInSample]] = {
             tone="red",
             title_vi="Mạo danh FE Credit đòi chuyển 1,5 triệu mở khóa",
             subtitle_vi=(
-                "Gửi biên lai báo 'sai số tài khoản bị đóng băng' "
-                "và yêu cầu quét QR cá nhân."
+                "Gửi biên lai báo 'sai số tài khoản bị đóng băng' và yêu cầu quét QR cá nhân."
             ),
             highlight_metric_vi="APR = ∞ · Chặn tuyệt đối",
             claimed_lender="FE Credit Hỗ Trợ Giải Ngân",
@@ -132,8 +130,7 @@ _SAMPLES: Final[dict[str, _BuiltInSample]] = {
             tone="green",
             title_vi="Vay tiêu dùng Vietcombank rõ ràng",
             subtitle_vi=(
-                "Vay 20 triệu nhận đủ 20 triệu, trả góp 12 tháng, "
-                "lãi công bố khớp thực tế."
+                "Vay 20 triệu nhận đủ 20 triệu, trả góp 12 tháng, lãi công bố khớp thực tế."
             ),
             highlight_metric_vi="Lãi ~14%/năm · Đã cấp phép",
             claimed_lender="Vietcombank",
@@ -262,14 +259,8 @@ async def try_sample_audit(
         )
     req = body or TrySampleRequest()
     audit_id = new_uuid7()
-    registry = (
-        audit_services.registry
-        if audit_services.loaded
-        else build_local_seed_registry()
-    )
-    legal_explainer = (
-        audit_services.legal if audit_services.loaded else SeedLegalExplainer()
-    )
+    registry = audit_services.registry if audit_services.loaded else build_local_seed_registry()
+    legal_explainer = audit_services.legal if audit_services.loaded else SeedLegalExplainer()
 
     async def _stream() -> AsyncGenerator[str, None]:
         started = audit_services.clock.monotonic()
@@ -353,9 +344,7 @@ async def try_sample_audit(
     summary="Tính nhanh lãi suất thật & phán quyết 0-LLM từ 3 con số người mới nhập tay (< 20ms)",
 )
 async def quick_calculate(body: QuickCalculateRequest, audit_services: Audit) -> VerdictSummary:
-    registry = (
-        audit_services.registry if audit_services.loaded else build_local_seed_registry()
-    )
+    registry = audit_services.registry if audit_services.loaded else build_local_seed_registry()
     facts = LoanFacts(
         claimed_lender_name=body.claimed_lender_name,
         nominal_principal_vnd=body.nominal_principal_vnd,

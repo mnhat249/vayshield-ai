@@ -77,4 +77,3 @@ class QuickCalculateRequest(BaseModel):
     claimed_lender_name: str | None = Field(default=None, max_length=120)
     upfront_fee_demanded: bool = False
     upfront_fee_amount_vnd: int | None = Field(default=None, ge=0, le=1_000_000_000)
-

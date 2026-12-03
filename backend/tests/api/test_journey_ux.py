@@ -200,4 +200,3 @@ async def test_local_zero_infra_ecdsa_end_to_end_never_503() -> None:
             assert state.json()["active_shield"]["armed"] is True
     finally:
         await core_redis.close_redis()
-

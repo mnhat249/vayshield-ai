@@ -217,9 +217,12 @@ def test_red_team_4_b2b_webhook_hmac_tamper_and_replay_rejected() -> None:
     sig = compute_partner_signature(secret, str(now), body)
 
     # Hợp lệ
-    assert verify_partner_request(
-        secret=secret, signature_header=sig, timestamp_header=str(now), raw_body=body, now_s=now
-    ) == now
+    assert (
+        verify_partner_request(
+            secret=secret, signature_header=sig, timestamp_header=str(now), raw_body=body, now_s=now
+        )
+        == now
+    )
 
     # Sửa 1 byte cuối (24 -> 25)
     tampered = body.replace(b"24", b"25")

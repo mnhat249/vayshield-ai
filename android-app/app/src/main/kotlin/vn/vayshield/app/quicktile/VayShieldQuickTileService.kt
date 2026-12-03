@@ -1,5 +1,6 @@
 package vn.vayshield.app.quicktile
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
@@ -35,8 +36,17 @@ class VayShieldQuickTileService : TileService() {
             )
             startActivityAndCollapse(pi)
         } else {
-            @Suppress("DEPRECATION")
-            startActivityAndCollapse(intent)
+            collapseAndStartLegacy(intent)
         }
+    }
+
+    /**
+     * API < 34 chỉ có bản nhận [Intent]; bản [PendingIntent] mới có từ API 34 (UPSIDE_DOWN_CAKE).
+     * Tách riêng để chặn đúng lint `StartActivityAndCollapseDeprecated` cho nhánh cũ.
+     */
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    @Suppress("DEPRECATION")
+    private fun collapseAndStartLegacy(intent: Intent) {
+        startActivityAndCollapse(intent)
     }
 }
