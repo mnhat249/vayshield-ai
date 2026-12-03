@@ -1,0 +1,6 @@
+# borrower-home.spec.ts › Ngăn kéo giọng nói (voice drawer) › mở/đóng, gõ văn bản thay giọng → voice-terms thật → thẻ kết quả
+# status=passed project=desktop-1440x900
+[+1783ms] voice-terms → thẻ kết quả 159ms
+API 200 GET /api/v1/journey/bootstrap (16ms)
+API 200 GET /api/v1/journey/bootstrap (16ms)
+API 200 POST /api/v1/audits/voice-terms (9ms)

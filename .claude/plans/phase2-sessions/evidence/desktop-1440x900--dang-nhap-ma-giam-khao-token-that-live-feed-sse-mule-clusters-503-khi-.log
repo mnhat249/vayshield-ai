@@ -1,0 +1,10 @@
+# pages.spec.ts › /workspace › đăng nhập mã giám khảo → token thật + live feed SSE (mule-clusters 503 khi không DB → dữ liệu mô phỏng)
+# status=passed project=desktop-1440x900
+[+435ms] HTTP lỗi khi đăng nhập Ops: 503 GET 127.0.0.1:8001/api/v1/ops/mule-clusters?…
+[+349ms] HTTP 503 GET 127.0.0.1:8001/api/v1/ops/mule-clusters?…
+[+350ms] CONSOLE-ERROR Failed to load resource: the server responded with a status of 503 (Service Unavailable) @ 127.0.0.1:8001/api/v1/ops/mule-clusters?…
+[+410ms] CONTRACT RESPONSE 503 GET /api/v1/ops/mule-clusters: $ status 503 không được khai trong contract cho GET /api/v1/ops/mule-clusters (có: 200,401,403,422,429,500)
+API 200 POST /api/v1/ops/auth/token (8ms)
+API 503 GET /api/v1/ops/mule-clusters (15ms)
+API 200 GET /api/v1/ops/stream-ticket (15ms)
+API 200 GET /api/v1/ops/live-feed (9ms)

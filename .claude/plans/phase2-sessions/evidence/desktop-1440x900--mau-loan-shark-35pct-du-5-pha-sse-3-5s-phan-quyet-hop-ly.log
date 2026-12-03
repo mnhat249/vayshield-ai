@@ -1,0 +1,7 @@
+# borrower-home.spec.ts › / — mẫu 1 chạm (try-sample) → kết quả → sửa số › mẫu loan_shark_35pct: đủ 5 pha SSE < 3.5s, phán quyết hợp lý
+# status=passed project=desktop-1440x900
+[+370ms] try-sample loan_shark_35pct: SSE xong 196ms, thẻ kết quả 214ms
+[+378ms] verdict V_RED_CRIMINAL_USURY/RED apr=1724.7253 · thẻ UI tone=danger
+API 200 GET /api/v1/journey/bootstrap (15ms)
+API 200 GET /api/v1/journey/bootstrap (15ms)
+API 200 POST /api/v1/journey/try-sample/loan_shark_35pct (9ms)

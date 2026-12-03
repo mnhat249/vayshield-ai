@@ -1,0 +1,6 @@
+# pages.spec.ts › Quét từng trang: lỗi runtime + tràn ngang › quét /sandbox-split
+# status=passed project=desktop-1440x900
+API 200 GET /api/v1/journey/bootstrap (34ms)
+API 200 GET /api/v1/journey/bootstrap (35ms)
+API 200 GET /api/v1/journey/bootstrap (19ms)
+API 200 GET /api/v1/journey/bootstrap (19ms)

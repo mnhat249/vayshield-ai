@@ -1,0 +1,7 @@
+# borrower-home.spec.ts › / — upload 4 ảnh mẫu qua SSE thật › upload sample-bnpl-cashout.webp: SSE kết thúc đúng contract, có lối thoát (EC-UX23), < 3.5s
+# status=passed project=desktop-1440x900
+[+290ms] contract-stream sample-bnpl-cashout.webp: audit.sanitized → audit.vietqr_decoded → audit.error trong 97ms (vision_mode=deterministic_local)
+API 200 GET /api/v1/journey/bootstrap (14ms)
+API 200 GET /api/v1/journey/bootstrap (15ms)
+API 200 GET /api/v1/journey/bootstrap (3ms)
+API 200 POST /api/v1/audits/contract-stream (20ms)

@@ -1,0 +1,3 @@
+# pages.spec.ts › /workspace › B9 — 'Mở ngay 1 chạm' gọi backend thật (đăng nhập giám khảo/live feed) khi backend sẵn sàng
+# status=failed project=mobile-390x844
+[+2351ms] gọi /api/v1/ops/* sau 1 chạm: 0

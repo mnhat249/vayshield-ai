@@ -1,0 +1,6 @@
+# pages.spec.ts › /developers, /sandbox-split, /demo › /sandbox-split: 3 pane (desktop) hoặc tab (mobile)
+# status=passed project=desktop-1440x900
+API 200 GET /api/v1/journey/bootstrap (41ms)
+API 200 GET /api/v1/journey/bootstrap (44ms)
+API 200 GET /api/v1/journey/bootstrap (23ms)
+API 200 GET /api/v1/journey/bootstrap (23ms)

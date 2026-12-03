@@ -1,0 +1,7 @@
+# borrower-home.spec.ts › / — upload 4 ảnh mẫu qua SSE thật › upload sample-usury-black-credit.webp: SSE kết thúc đúng contract, có lối thoát (EC-UX23), < 3.5s
+# status=passed project=mobile-390x844
+[+318ms] contract-stream sample-usury-black-credit.webp: audit.sanitized → audit.vietqr_decoded → audit.error trong 113ms (vision_mode=deterministic_local)
+API 200 GET /api/v1/journey/bootstrap (6ms)
+API 200 GET /api/v1/journey/bootstrap (7ms)
+API 200 GET /api/v1/journey/bootstrap (5ms)
+API 200 POST /api/v1/audits/contract-stream (34ms)

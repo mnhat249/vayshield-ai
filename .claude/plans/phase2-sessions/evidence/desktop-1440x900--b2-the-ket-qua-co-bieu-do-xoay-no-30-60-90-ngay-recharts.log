@@ -1,0 +1,6 @@
+# borrower-home.spec.ts › / — mẫu 1 chạm (try-sample) → kết quả → sửa số › B2 — thẻ kết quả có biểu đồ xoáy nợ 30-60-90 ngày (Recharts)
+# status=failed project=desktop-1440x900
+[+382ms] try-sample loan_shark_35pct: SSE xong 197ms, thẻ kết quả 212ms
+API 200 GET /api/v1/journey/bootstrap (12ms)
+API 200 GET /api/v1/journey/bootstrap (12ms)
+API 200 POST /api/v1/journey/try-sample/loan_shark_35pct (5ms)
